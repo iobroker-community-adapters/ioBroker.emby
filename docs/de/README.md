@@ -113,6 +113,8 @@ Browser können eine Wiedergabe blockieren, die ohne Klick im Tab gestartet wird
 | Eine Meldung verschwindet nach 2–3 Sekunden | Das entscheidet die App. `command.dialog` oder `sendTo` ohne `timeoutMs` nehmen. |
 | `media.state` springt zwischen zwei Folgen auf `idle` | *Verzögerung bis „pausiert“ / „Leerlauf“* erhöhen. |
 | Log: `nothing found for "…"` | Schreibweise prüfen, oder den Titel über seine ID starten (`media.itemId` eines Geräts, das ihn gespielt hat, oder die Zahl am Ende der Adresse des Titels in der Emby-Weboberfläche). Alben findet Emby nur, wenn die Lieder Album-Tags haben. |
+| In der Emby-Weboberfläche gestartet, bleibt aber pausiert | Browser spielen Ton erst nach einem Klick auf die Seite ab. Einmal in den Emby-Tab klicken (oder dort Play drücken), danach klappen die Befehle. |
+| `media.elapsed` / `command.seek` hängen nach oder `forward` tut nichts in der Weboberfläche | Während die Weboberfläche Musik umwandelt, meldet sie keine Position und kann nicht springen. Der Adapter zählt die Zeit dann ab dem Moment, in dem er den Start sieht. |
 | Alte Geräte sammeln sich | In Emby löschen (*Einstellungen › Geräte*) oder *Inaktive Geräte entfernen nach (Tage)* setzen. |
 
 ## Alle Datenpunkte
