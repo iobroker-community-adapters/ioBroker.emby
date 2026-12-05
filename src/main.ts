@@ -15,6 +15,7 @@ import {
     repeatValue,
     type Playlist,
 } from './lib/play';
+import { tr } from './lib/names';
 import {
     progressValues,
     SKIP_BACK_SEC,
@@ -35,8 +36,10 @@ import type {
     SendMessagePayload,
 } from './lib/types';
 
-/** Delay before a new connection attempt after the socket closed. */
-const RECONNECT_DELAY_MS = 60_000;
+/** Delay before the first new connection attempt; doubled on every failed attempt up to RECONNECT_MAX_MS. */
+const RECONNECT_MIN_MS = 5_000;
+/** Longest delay between two connection attempts. */
+const RECONNECT_MAX_MS = 60_000;
 /** Interval for client KeepAlive messages if the server does not request one. */
 const DEFAULT_KEEPALIVE_MS = 30_000;
 /** Lower limit for the poll interval. */
@@ -130,7 +133,7 @@ function validType(type: unknown, role: unknown): ioBroker.CommonType {
  * @param role role
  */
 function roState(name: string, type: ioBroker.CommonType, role = 'state'): ioBroker.SettableStateObject {
-    return { type: 'state', common: { name, role, type, read: true, write: false }, native: {} };
+    return { type: 'state', common: { name: tr(name), role, type, read: true, write: false }, native: {} };
 }
 
 /**
@@ -140,7 +143,7 @@ function roState(name: string, type: ioBroker.CommonType, role = 'state'): ioBro
  * @param role button role (see ioBroker state roles, e.g. button.stop)
  */
 function button(name: string, role = 'button'): ioBroker.SettableStateObject {
-    return { type: 'state', common: { name, role, type: 'boolean', read: false, write: true }, native: {} };
+    return { type: 'state', common: { name: tr(name), role, type: 'boolean', read: false, write: true }, native: {} };
 }
 
 /**
@@ -166,6 +169,8 @@ class EmbyAdapter extends utils.Adapter {
     private connection: WebSocket | null = null;
     private stopping = false;
     private retryTimer: ioBroker.Timeout | undefined | null = null;
+    /** Failed connection attempts since the last successful connection (0 = connected or first attempt). */
+    private reconnectAttempts = 0;
     private keepAliveTimer: ioBroker.Interval | undefined | null = null;
     private pollTimer: ioBroker.Interval | undefined | null = null;
     private serverInfoTimer: ioBroker.Interval | undefined | null = null;
@@ -223,7 +228,7 @@ class EmbyAdapter extends utils.Adapter {
         await this.migrateStoredDevices();
         await this.updateStoredRoles();
         if (await this.migratePlainApiKey()) {
-            // @KI_HINWEIS: updateConfig() makes the js-controller restart the instance right away; a
+            // UpdateConfig() makes the js-controller restart the instance right away; a
             // connection started now would be cut off, and its timers would be created while stopping.
             return;
         }
@@ -858,7 +863,7 @@ class EmbyAdapter extends utils.Adapter {
      * @returns true if the instance object was rewritten (the instance is restarted then)
      */
     private async migratePlainApiKey(): Promise<boolean> {
-        // @KI_HINWEIS: Since `apikey` is listed in encryptedNative, js-controller decrypts it on start.
+        // Since `apikey` is listed in encryptedNative, js-controller decrypts it on start.
         // Values without the `$/aes-192-cbc:` prefix are treated as legacy (XOR) encrypted, so a key that
         // versions <= 1.3.0 stored in plain text arrives as garbage in this.config. Emby/Jellyfin API keys
         // are 32 hex characters; a raw value of exactly that form is plain text and gets encrypted once.
@@ -882,7 +887,7 @@ class EmbyAdapter extends utils.Adapter {
         if (seconds <= 0 || !this.apiKey) {
             return;
         }
-        // @KI_HINWEIS: Emby pushes "Sessions" only on changes (start, stop, pause). The poll keeps
+        // Emby pushes "Sessions" only on changes (start, stop, pause). The poll keeps
         // info.lastActivity current, catches missed pushes and drives the optional device cleanup.
         this.pollTimer = this.setInterval(
             () => {
@@ -937,14 +942,20 @@ class EmbyAdapter extends utils.Adapter {
         if (this.stopping || this.retryTimer) {
             return;
         }
-        this.retryTimer = this.setTimeout(() => this.tryConnect(), RECONNECT_DELAY_MS);
+        this.retryTimer = this.setTimeout(() => this.tryConnect(), this.reconnectDelay());
+    }
+
+    /** Delay before the next connection attempt: 5 s after a lost connection, then doubled up to 60 s. */
+    private reconnectDelay(): number {
+        return Math.min(RECONNECT_MAX_MS, RECONNECT_MIN_MS * 2 ** Math.max(0, this.reconnectAttempts - 1));
     }
 
     /** Connection established: subscribe to session updates and start keepalive. */
     private onSocketOpen(): void {
         this.log.info(`connected with emby (${this.config.ip})`);
+        this.reconnectAttempts = 0;
         void this.setState('info.connection', true, true);
-        // @KI_HINWEIS: Emby 4.10 pushes "Sessions" only when something changes (the interval in the
+        // Emby 4.10 pushes "Sessions" only when something changes (the interval in the
         // data is ignored) and does not answer KeepAlive. A "no data" watchdog would therefore reconnect
         // on every quiet server. The periodic KeepAlive keeps traffic on the socket, so a dead TCP
         // connection ends in a close event and the normal reconnect.
@@ -978,9 +989,14 @@ class EmbyAdapter extends utils.Adapter {
             return;
         }
         void this.setState('info.connection', false, true);
-        this.log.warn(
-            `Connection to emby closed (code ${event?.code}${event?.reason ? `, ${event.reason}` : ''}). Reconnect in ${RECONNECT_DELAY_MS / 1000}s`,
-        );
+        this.reconnectAttempts++;
+        // only the first failure of an outage is a warning, the following attempts are logged on debug level
+        const message = `Connection to emby closed (code ${event?.code}${event?.reason ? `, ${event.reason}` : ''}). Reconnect in ${this.reconnectDelay() / 1000}s`;
+        if (this.reconnectAttempts === 1) {
+            this.log.warn(message);
+        } else {
+            this.log.debug(message);
+        }
         this.scheduleReconnect();
     }
 
@@ -1181,7 +1197,7 @@ class EmbyAdapter extends utils.Adapter {
      * @param sessionId session id, used only if the server reports no device id
      */
     private deviceKey(deviceId: string | undefined, sessionId: string): string {
-        // @KI_HINWEIS: Emby device ids are hex strings, UUIDs or (web clients) long base64 strings of the
+        // Emby device ids are hex strings, UUIDs or (web clients) long base64 strings of the
         // user agent. Short ids with safe characters are used as they are, all others are hashed, so the
         // object id is always short, stable and free of forbidden characters.
         if (!deviceId) {
@@ -1250,7 +1266,7 @@ class EmbyAdapter extends utils.Adapter {
             } else {
                 this.userOf.delete(key);
             }
-            // @KI_HINWEIS: a web client reports SupportsRemoteControl=false while its page is in the
+            // A web client reports SupportsRemoteControl=false while its page is in the
             // background or reconnecting, so the objects are rebuilt whenever this signature changes.
             const signature = JSON.stringify([d.DeviceName, !!d.SupportsRemoteControl, d.SupportedCommands || []]);
             if (this.createdDevices.get(key) !== signature) {
@@ -1534,7 +1550,7 @@ class EmbyAdapter extends utils.Adapter {
         if (!ids.length) {
             return;
         }
-        // @KI_HINWEIS: ioBroker has no rename. Objects are copied with common.custom, so history adapters
+        // IoBroker has no rename. Objects are copied with common.custom, so history adapters
         // continue on the new id; the data already recorded stays under the old id in the database.
         for (const id of ids) {
             const obj = objects[id];
@@ -1605,7 +1621,7 @@ class EmbyAdapter extends utils.Adapter {
         // objects created by versions <= 1.3.0 have no info.online yet
         await this.extendObjectAsync(
             `${sid}.info.online`,
-            roState('Session is active on the server', 'boolean', 'indicator.reachable'),
+            roState('Connected to the server', 'boolean', 'indicator.reachable'),
         );
         await this.setValue(`${sid}.info.online`, false);
         this.progress.delete(sid);
@@ -1671,20 +1687,20 @@ class EmbyAdapter extends utils.Adapter {
         });
 
         const objs: Record<string, ioBroker.SettableObject> = {
-            info: { type: 'channel', common: { name: 'Info' }, native: {} },
-            media: { type: 'channel', common: { name: 'Media Info' }, native: {} },
-            posters: { type: 'channel', common: { name: 'Media Posters' }, native: {} },
-            'info.online': roState('Session is active on the server', 'boolean', 'indicator.reachable'),
+            info: { type: 'channel', common: { name: tr('Information') }, native: {} },
+            media: { type: 'channel', common: { name: tr('Now playing') }, native: {} },
+            posters: { type: 'channel', common: { name: tr('Posters') }, native: {} },
+            'info.online': roState('Connected to the server', 'boolean', 'indicator.reachable'),
             'info.deviceId': roState('Emby device id', 'string', 'text'),
             'info.sessionId': roState('Current Emby session id', 'string', 'text'),
-            'info.deviceName': roState('Name of the Device now playing', 'string', 'info.name'),
-            'info.userName': roState('Logged in User', 'string', 'info.name'),
-            'info.supportedCommands': roState('List of supported Commands', 'string', 'json'),
-            'info.lastActivity': roState('Last activity of the client', 'number', 'date'),
+            'info.deviceName': roState('Device name', 'string', 'info.name'),
+            'info.userName': roState('User', 'string', 'info.name'),
+            'info.supportedCommands': roState('Supported commands', 'string', 'json'),
+            'info.lastActivity': roState('Last activity', 'number', 'date'),
             'media.state': {
                 type: 'state',
                 common: {
-                    name: 'State of the Client',
+                    name: tr('Playback state'),
                     role: 'media.state',
                     type: 'string',
                     read: true,
@@ -1693,21 +1709,21 @@ class EmbyAdapter extends utils.Adapter {
                 },
                 native: {},
             },
-            'media.isMuted': roState('If Player is muted', 'boolean', 'media.mute'),
-            'media.title': roState('Title of file playing', 'string', 'media.title'),
-            'media.seriesName': roState('Name of serie now playing', 'string', 'media.title'),
-            'media.seasonName': roState('Name of season now playing', 'string', 'media.season'),
-            'media.type': roState('Type of file playing', 'string', 'text'),
-            'media.description': roState('Description of file playing', 'string', 'text'),
-            'media.endtime': roState('Endtime of playing video/audio', 'string', 'text'),
-            'media.rating': roState('Community Rating', 'number', 'value'),
-            'media.year': roState('Production Year', 'number', 'media.date'),
-            'media.tags': roState('Tags', 'string', 'text'),
+            'media.isMuted': roState('Muted', 'boolean', 'media.mute'),
+            'media.title': roState('Title', 'string', 'media.title'),
+            'media.seriesName': roState('Series', 'string', 'media.title'),
+            'media.seasonName': roState('Season', 'string', 'media.season'),
+            'media.type': roState('Type', 'string', 'text'),
+            'media.description': roState('Description', 'string', 'text'),
+            'media.endtime': roState('Expected end', 'string', 'text'),
+            'media.rating': roState('Community rating', 'number', 'value'),
+            'media.year': roState('Production year', 'number', 'media.date'),
+            'media.tags': roState('Taglines', 'string', 'text'),
             'media.genres': roState('Genres', 'string', 'media.genre'),
-            'media.backdropimage': roState('BackdropImageTags', 'string', 'text'),
-            'media.ratio': roState('Ratio', 'number', 'value'),
-            'media.agerating': roState('Age Rating', 'string', 'text'),
-            'media.originaltitle': roState('Original Title', 'string', 'text'),
+            'media.backdropimage': roState('Backdrop image tags', 'string', 'text'),
+            'media.ratio': roState('Aspect ratio', 'number', 'value'),
+            'media.agerating': roState('Age rating', 'string', 'text'),
+            'media.originaltitle': roState('Original title', 'string', 'text'),
             'media.itemId': roState('Emby id of the item', 'string', 'text'),
             'media.album': roState('Album', 'string', 'media.album'),
             'media.artist': roState('Artist', 'string', 'media.artist'),
@@ -1715,7 +1731,7 @@ class EmbyAdapter extends utils.Adapter {
             'media.elapsed': {
                 type: 'state',
                 common: {
-                    name: 'Playback position',
+                    name: tr('Elapsed time'),
                     role: 'media.elapsed',
                     type: 'number',
                     unit: 's',
@@ -1727,7 +1743,7 @@ class EmbyAdapter extends utils.Adapter {
             'media.duration': {
                 type: 'state',
                 common: {
-                    name: 'Duration',
+                    name: tr('Duration'),
                     role: 'media.duration',
                     type: 'number',
                     unit: 's',
@@ -1736,16 +1752,16 @@ class EmbyAdapter extends utils.Adapter {
                 },
                 native: {},
             },
-            'posters.main': roState('Main Poster', 'string', 'media.cover'),
-            'posters.episode': roState('Episode Poster', 'string', 'text.url'),
-            'posters.season': roState('Season Poster', 'string', 'text.url'),
+            'posters.main': roState('Main poster', 'string', 'media.cover'),
+            'posters.episode': roState('Episode image', 'string', 'text.url'),
+            'posters.season': roState('Season poster', 'string', 'text.url'),
         };
 
         if (device.SupportsRemoteControl) {
-            objs.command = { type: 'channel', common: { name: 'Control Client' }, native: {} };
+            objs.command = { type: 'channel', common: { name: tr('Remote control') }, native: {} };
             objs['command.pause'] = button('Pause', 'button.pause');
             objs['command.play'] = button('Play', 'button.play');
-            objs['command.toggleplay'] = button('Toggle Play');
+            objs['command.toggleplay'] = button('Play/pause');
             objs['command.stop'] = button('Stop', 'button.stop');
             objs['command.next'] = button('Next', 'button.next');
             objs['command.previous'] = button('Previous', 'button.prev');
@@ -1753,18 +1769,18 @@ class EmbyAdapter extends utils.Adapter {
             objs['command.rewind'] = button('Skip back', 'button.reverse');
             const playText = (name: string): ioBroker.SettableStateObject => ({
                 type: 'state',
-                common: { name, role: 'text', type: 'string', read: false, write: true },
+                common: { name: tr(name), role: 'text', type: 'string', read: false, write: true },
                 native: {},
             });
-            objs['command.playTitle'] = playText('Play a film, series, episode or song by its title (or item id)');
-            objs['command.playPlaylist'] = playText('Play a playlist (name or id)');
-            objs['command.playAlbum'] = playText('Play an album (name or id)');
-            objs['command.playArtist'] = playText('Play all songs of an artist (name or id)');
-            objs['command.playShuffled'] = playText('Play a playlist, album, artist or series in random order');
+            objs['command.playTitle'] = playText('Play title (name or id)');
+            objs['command.playPlaylist'] = playText('Play playlist (name or id)');
+            objs['command.playAlbum'] = playText('Play album (name or id)');
+            objs['command.playArtist'] = playText('Play artist (name or id)');
+            objs['command.playShuffled'] = playText('Play shuffled (name or id)');
             objs['command.seek'] = {
                 type: 'state',
                 common: {
-                    name: 'Playback position (set to seek)',
+                    name: tr('Position (write to jump)'),
                     role: 'media.seek',
                     type: 'number',
                     unit: '%',
@@ -1778,7 +1794,7 @@ class EmbyAdapter extends utils.Adapter {
             objs['command.generalCommand'] = {
                 type: 'state',
                 common: {
-                    name: 'Send a general command (JSON: {"Name": "...", "Arguments": {...}})',
+                    name: tr('General command (JSON)'),
                     role: 'json',
                     type: 'string',
                     read: false,
@@ -1793,23 +1809,35 @@ class EmbyAdapter extends utils.Adapter {
                     case 'DisplayMessage':
                         objs['command.message'] = {
                             type: 'state',
-                            common: { name: 'Message', role: 'text', type: 'string', read: false, write: true },
+                            common: {
+                                name: tr('Short message'),
+                                role: 'text',
+                                type: 'string',
+                                read: false,
+                                write: true,
+                            },
                             native: {},
                         };
                         objs['command.dialog'] = {
                             type: 'state',
-                            common: { name: 'Message Dialog', role: 'text', type: 'string', read: false, write: true },
+                            common: {
+                                name: tr('Dialog message'),
+                                role: 'text',
+                                type: 'string',
+                                read: false,
+                                write: true,
+                            },
                             native: {},
                         };
                         break;
                     case 'GoHome':
-                        objs['command.goHome'] = button('GoHome');
+                        objs['command.goHome'] = button('Home screen');
                         break;
                     case 'SetVolume':
                         objs['command.volume'] = {
                             type: 'state',
                             common: {
-                                name: 'Set Volume (causes crash on some devices)',
+                                name: tr('Volume'),
                                 role: 'level.volume',
                                 type: 'number',
                                 min: 0,
@@ -1821,7 +1849,7 @@ class EmbyAdapter extends utils.Adapter {
                         };
                         break;
                     case 'GoToSearch':
-                        objs['command.goToSearch'] = button('Go to search');
+                        objs['command.goToSearch'] = button('Open search');
                         break;
                     case 'Back':
                         objs['command.back'] = button('Back');
@@ -1834,7 +1862,7 @@ class EmbyAdapter extends utils.Adapter {
                         objs['command.unmute'] = button('Unmute');
                         break;
                     case 'ToggleMute':
-                        objs['command.togglemute'] = button('Toggle Mute');
+                        objs['command.togglemute'] = button('Mute on/off');
                         break;
                     case 'VolumeUp':
                         objs['command.volumeUp'] = button('Volume up', 'button.volume.up');
@@ -1846,7 +1874,7 @@ class EmbyAdapter extends utils.Adapter {
                         objs['media.repeat'] = {
                             type: 'state',
                             common: {
-                                name: 'Repeat',
+                                name: tr('Repeat'),
                                 role: 'media.mode.repeat',
                                 type: 'number',
                                 read: true,
@@ -1860,7 +1888,7 @@ class EmbyAdapter extends utils.Adapter {
                         objs['media.shuffle'] = {
                             type: 'state',
                             common: {
-                                name: 'Shuffle',
+                                name: tr('Shuffle'),
                                 role: 'media.mode.shuffle',
                                 type: 'boolean',
                                 read: true,

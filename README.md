@@ -11,6 +11,8 @@
 > [!IMPORTANT]
 > This adapter cannot be installed from GitHub. Install it from the adapter list in ioBroker Admin.
 
+**🇩🇪 Deutsche Anleitung: [docs/de/README.md](docs/de/README.md)**
+
 Connects ioBroker to your [Emby](https://emby.media) media server. You see in ioBroker what is playing on your Emby apps (TV, phone, tablet, web browser) and can control them, for example:
 
 - show the title and poster of the current film or episode in your visualisation,
@@ -246,6 +248,9 @@ This adapter would not have been possible without the great work of @thewhobox <
 - (Schimi1983) Start something on a device by name or id: commands playTitle, playPlaylist (with selection list), playAlbum, playArtist and playShuffled; new state server.playlists
 - (Schimi1983) Playback position (media.elapsed, command.seek) counts on every second while playing
 - (Schimi1983) New states media.repeat and media.shuffle (writable), media.artist, media.album, media.episode, media.itemId, server.activeDevices and server.playingDevices; new buttons volumeUp, volumeDown, forward (30 s) and rewind (10 s), sent as a jump because the Emby apps ignore the fast-forward command
+- (Schimi1983) Object names in all 11 languages, corrected description texts (nl, pl, uk)
+- (Schimi1983) After a lost connection the adapter reconnects after 5 s (doubled up to 60 s) and logs only the first failure as warning
+- (Schimi1983) German manual in docs/de/README.md
 
 ### 3.1.2 (2026-11-17)
 - (Schimi1983) Repository checker suggestions: @iobroker/testing updated to 6.3.2, .vscode/settings.json with JSON schemas added

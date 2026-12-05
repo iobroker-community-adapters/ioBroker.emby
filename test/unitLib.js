@@ -120,3 +120,25 @@ describe('play', () => {
         assert.equal(play.repeatValue(undefined), null);
     });
 });
+
+describe('names', () => {
+    it('has a translation in all languages for every object name', () => {
+        const fs = require('node:fs');
+        const path = require('node:path');
+        const { TRANSLATED_NAMES, tr } = require('../build/lib/names');
+        const src = fs.readFileSync(path.join(__dirname, '../src/main.ts'), 'utf8');
+        const used = new Set();
+        for (const m of src.matchAll(/\b(?:roState|button|playText|tr)\('([^']+)'/g)) {
+            used.add(m[1]);
+        }
+        assert.ok(used.size > 40, `found only ${used.size} names`);
+        for (const name of used) {
+            assert.ok(TRANSLATED_NAMES.has(name), `missing translation: ${name}`);
+            assert.equal(Object.keys(tr(name)).length, 11, name);
+        }
+        const io = require('../io-package.json');
+        for (const o of io.instanceObjects) {
+            assert.equal(Object.keys(o.common.name).length, 11, o._id);
+        }
+    });
+});

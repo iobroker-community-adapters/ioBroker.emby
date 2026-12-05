@@ -109,17 +109,17 @@
       "zh-cn": "Emby"
     },
     "desc": {
-      "en": "Control and visualise your Emby Server",
-      "de": "Kontrolliere und visualisiere deinen Emby Server",
-      "ru": "Контролируйте и визуализируйте свой Emby Server",
-      "pt": "Controle e visualize seu Emby Server",
-      "nl": "Contrôle en visualiseer uw Emby Server",
+      "en": "Control and visualise your Emby server",
+      "de": "Steuere und visualisiere deinen Emby-Server",
+      "ru": "Управление и визуализация вашего сервера Emby",
+      "pt": "Controle e visualize o seu servidor Emby",
+      "nl": "Bedien en visualiseer je Emby-server",
       "fr": "Contrôlez et visualisez votre serveur Emby",
       "it": "Controlla e visualizza il tuo server Emby",
-      "es": "Controla y visualiza tu servidor Emby.",
-      "pl": "Skomponuj i wizualizuj swój serwer Emby",
-      "uk": "Налаштування та налаштування сервера Emby",
-      "zh-cn": "控制和可视化您的Emby服务器"
+      "es": "Controla y visualiza tu servidor Emby",
+      "pl": "Steruj swoim serwerem Emby i wizualizuj go",
+      "uk": "Керуйте своїм сервером Emby та візуалізуйте його",
+      "zh-cn": "控制和可视化您的 Emby 服务器"
     },
     "authors": [
       "thewhobox <iobroker@mikegerst.de>",
@@ -227,7 +227,19 @@
       "_id": "info",
       "type": "channel",
       "common": {
-        "name": "Information"
+        "name": {
+          "en": "Information",
+          "de": "Informationen",
+          "ru": "Информация",
+          "pt": "Informação",
+          "nl": "Informatie",
+          "fr": "Informations",
+          "it": "Informazioni",
+          "es": "Información",
+          "pl": "Informacje",
+          "uk": "Інформація",
+          "zh-cn": "信息"
+        }
       },
       "native": {}
     },
@@ -236,7 +248,19 @@
       "type": "state",
       "common": {
         "role": "indicator.connected",
-        "name": "If connected to Emby Server",
+        "name": {
+          "en": "Connected to the Emby server",
+          "de": "Mit dem Emby-Server verbunden",
+          "ru": "Подключено к серверу Emby",
+          "pt": "Ligado ao servidor Emby",
+          "nl": "Verbonden met de Emby-server",
+          "fr": "Connecté au serveur Emby",
+          "it": "Connesso al server Emby",
+          "es": "Conectado al servidor Emby",
+          "pl": "Połączono z serwerem Emby",
+          "uk": "Підключено до сервера Emby",
+          "zh-cn": "已连接到 Emby 服务器"
+        },
         "type": "boolean",
         "read": true,
         "write": false,
@@ -250,7 +274,16 @@
       "common": {
         "name": {
           "en": "Emby server",
-          "de": "Emby-Server"
+          "de": "Emby-Server",
+          "ru": "Сервер Emby",
+          "pt": "Servidor Emby",
+          "nl": "Emby-server",
+          "fr": "Serveur Emby",
+          "it": "Server Emby",
+          "es": "Servidor Emby",
+          "pl": "Serwer Emby",
+          "uk": "Сервер Emby",
+          "zh-cn": "Emby 服务器"
         }
       },
       "native": {}
@@ -261,7 +294,16 @@
       "common": {
         "name": {
           "en": "Server name",
-          "de": "Servername"
+          "de": "Servername",
+          "ru": "Имя сервера",
+          "pt": "Nome do servidor",
+          "nl": "Servernaam",
+          "fr": "Nom du serveur",
+          "it": "Nome del server",
+          "es": "Nombre del servidor",
+          "pl": "Nazwa serwera",
+          "uk": "Назва сервера",
+          "zh-cn": "服务器名称"
         },
         "type": "string",
         "role": "info.name",
@@ -276,7 +318,16 @@
       "common": {
         "name": {
           "en": "Server version",
-          "de": "Serverversion"
+          "de": "Serverversion",
+          "ru": "Версия сервера",
+          "pt": "Versão do servidor",
+          "nl": "Serverversie",
+          "fr": "Version du serveur",
+          "it": "Versione del server",
+          "es": "Versión del servidor",
+          "pl": "Wersja serwera",
+          "uk": "Версія сервера",
+          "zh-cn": "服务器版本"
         },
         "type": "string",
         "role": "info.firmware",
@@ -291,7 +342,16 @@
       "common": {
         "name": {
           "en": "Update available",
-          "de": "Update verfügbar"
+          "de": "Update verfügbar",
+          "ru": "Доступно обновление",
+          "pt": "Atualização disponível",
+          "nl": "Update beschikbaar",
+          "fr": "Mise à jour disponible",
+          "it": "Aggiornamento disponibile",
+          "es": "Actualización disponible",
+          "pl": "Dostępna aktualizacja",
+          "uk": "Доступне оновлення",
+          "zh-cn": "有可用更新"
         },
         "type": "boolean",
         "role": "indicator",
@@ -306,7 +366,16 @@
       "common": {
         "name": {
           "en": "Restart pending",
-          "de": "Neustart ausstehend"
+          "de": "Neustart ausstehend",
+          "ru": "Ожидается перезапуск",
+          "pt": "Reinício pendente",
+          "nl": "Herstart in afwachting",
+          "fr": "Redémarrage en attente",
+          "it": "Riavvio in sospeso",
+          "es": "Reinicio pendiente",
+          "pl": "Oczekuje na restart",
+          "uk": "Очікує перезапуску",
+          "zh-cn": "等待重启"
         },
         "type": "boolean",
         "role": "indicator",
@@ -396,7 +465,16 @@
       "common": {
         "name": {
           "en": "Scan all libraries",
-          "de": "Alle Bibliotheken scannen"
+          "de": "Alle Bibliotheken scannen",
+          "ru": "Сканировать все библиотеки",
+          "pt": "Analisar todas as bibliotecas",
+          "nl": "Alle bibliotheken scannen",
+          "fr": "Analyser toutes les bibliothèques",
+          "it": "Scansiona tutte le librerie",
+          "es": "Escanear todas las bibliotecas",
+          "pl": "Skanuj wszystkie biblioteki",
+          "uk": "Сканувати всі бібліотеки",
+          "zh-cn": "扫描所有媒体库"
         },
         "type": "boolean",
         "role": "button",
