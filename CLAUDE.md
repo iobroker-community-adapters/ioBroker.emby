@@ -14,7 +14,7 @@ mute, volume, messages) via the REST API.
 npm run build              # tsc -p tsconfig.build.json: src/ -> build/ (gitignored, common.nogit: true)
 npm run check              # type check only
 npm run lint               # eslint (@iobroker/eslint-config); fix with: npx eslint -c eslint.config.mjs --fix src
-npm test                   # = test:package
+npm test                   # = test:unit (builds first) + test:package
 npm run test:integration   # starts a real js-controller, fails if one is already running on the machine;
                            # test/integrationEmby.js runs against a mock Emby server (HTTP + WebSocket, port 18096)
 npm run translate          # translate admin/i18n/en.json into the other languages
@@ -31,7 +31,8 @@ There is no `tasks.ts`: the admin is pure JsonConfig, so nothing is left to do b
     the REST poll (`startPolling`, `pollInterval` s, default 60, 0 = off).
   - WebSocket (native `WebSocket`, Node >= 22): `ws(s)://<ip>?api_key=…&deviceId=ioBroker-<namespace>`.
     On open: `SessionsStart`, KeepAlive every 30 s (or half of `ForceKeepAlive`), `refreshSessions()`.
-    On close: reconnect after 60 s. Only `Sessions` messages are processed as session lists.
+    On close: reconnect after 5 s, doubled per failed attempt up to 60 s (`reconnectDelay()`); only the first
+    failure of an outage is logged as warning. Only `Sessions` messages are processed as session lists.
   - REST (native `fetch`): API key as `X-Emby-Token` header, never in the URL. `GET /Sessions`, `GET /Devices`,
     `POST /Sessions/<id>/…` for commands.
   - `handleSessions()` runs serialised through `sessionQueue`. Sessions are grouped by device key (several sessions
@@ -52,8 +53,20 @@ There is no `tasks.ts`: the admin is pure JsonConfig, so nothing is left to do b
   - `server.*` (instanceObjects): `refreshServerInfo()` reads `GET /System/Info` on connect and every 10 min;
     `server.refreshLibrary` → `POST /Library/Refresh`.
   - `command.seek` is in % (role `media.seek`); `durationOf` keeps the duration of the current item per device.
+    `media.elapsed`/`command.seek` count on every second between server reports (`progress`, `src/lib/progress.ts`,
+    timer only while something plays).
+  - Play commands (`command.playTitle|playPlaylist|playAlbum|playArtist|playShuffled`, `playCommand()`): item id,
+    known playlist or search (`/Items?SearchTerm`, with the `UserId` of the session); albums and artists are expanded
+    in track order by the adapter (the server sorts them by name), playlists keep their order on the server; long
+    lists are split into PlayNow + PlayLast (`src/lib/play.ts`). `refreshPlaylists()` (on connect and every 10 min)
+    writes `server.playlists` and the selection list of `command.playPlaylist`.
+  - `media.repeat`/`media.shuffle` are writable media states (`SetRepeatMode`/`SetShuffle`), only for clients that
+    report the commands.
   - `onMessage`: `sendTo(..., 'message', { text, header?, timeoutMs?, device? })` → `sendMessageToClients()`.
-- `src/lib/types.ts` — Emby payloads (sessions, devices, socket messages).
+- `src/lib/types.ts` — Emby payloads (sessions, devices, socket messages, items, users).
+- `src/lib/progress.ts`, `src/lib/play.ts` — pure helpers (position, play commands, playlists), unit tested in
+  `test/unitLib.js` against the build output.
+- `src/lib/names.ts` — translations of all object names.
 - `src/lib/adapter-config.d.ts` — typed `this.config`; must match `native` in `io-package.json` and
   `admin/jsonConfig.json`.
 
@@ -73,8 +86,11 @@ There is no `tasks.ts`: the admin is pure JsonConfig, so nothing is left to do b
 - `pollInterval` / `removeDeletedDevices` are `undefined` for instances created by <= 1.3.0, the code falls back
   to the io-package defaults.
 - The adapter's own WebSocket session (`ioBroker-<namespace>`, old fixed id `00001`) is never created as device.
-- Comments marked `@KI_HINWEIS` document observed Emby behaviour (no answer to KeepAlive, Sessions only on changes,
-  web clients toggling `SupportsRemoteControl`) — keep them.
+- Comments that explain observed Emby behaviour (no answer to KeepAlive, Sessions only on changes, web clients
+  toggling `SupportsRemoteControl`, server sorting album/artist entries by name) are plain English comments at the
+  code they explain — keep them, and explain new workarounds the same way (why, not what).
+- Object names are English keys translated in `src/lib/names.ts` (`tr()`); every new name needs an entry there
+  (checked by `test/unitLib.js`).
 
 ## Release
 
