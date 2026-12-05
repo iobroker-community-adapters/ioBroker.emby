@@ -228,6 +228,8 @@ Web browsers may block playback that is started without a click in the tab (auto
 | A message disappears after 2-3 seconds | That is decided by the app. Use `command.dialog` or `sendTo` without `timeoutMs`, see [Messages from scripts](#messages-from-scripts-sendto). |
 | `media.state` jumps to `idle` between two episodes | Increase *Delay before "paused" / "idle"*. |
 | Log: `nothing found for "…"` | Check the spelling, or start the item by its id (`media.itemId` of a device that played it, or the number at the end of the item's address in the Emby web interface). Albums are only found if the songs have album tags. |
+| Started in the Emby web interface, but it stays paused | Browsers only play sound after a click on the page. Click once in the Emby tab (or press play there), then the commands work. |
+| `media.elapsed` / `command.seek` lag behind or `forward` does nothing in the web interface | While the web interface converts music, it reports no position and cannot jump. The adapter then counts the time from when it sees the playback start. |
 | Old devices pile up | Delete them in Emby (*Settings > Devices*) or set *Remove inactive devices after (days)*. |
 
 ## Credits
