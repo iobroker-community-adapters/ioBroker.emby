@@ -76,3 +76,27 @@ export function progressValues(p: Progress, now: number): { elapsed: number; see
         seek: p.durationSec > 0 ? Math.min(100, Math.round((elapsedAt(p, now) / p.durationSec) * 1000) / 10) : null,
     };
 }
+
+/** Seconds `command.forward` skips ahead (as the Emby apps do by default). */
+export const SKIP_FORWARD_SEC = 30;
+/** Seconds `command.rewind` skips back (as the Emby apps do by default). */
+export const SKIP_BACK_SEC = 10;
+
+// The Emby apps (Android TV, web client) ignore the FastForward/Rewind play commands, but all of them
+// support Seek. Skipping is therefore done as a seek relative to the locally counted position.
+/**
+ * Progress after skipping by a number of seconds, clamped to the item.
+ *
+ * @param p current progress (needs a known duration)
+ * @param now local time (ms)
+ * @param deltaSec seconds to skip (negative = back)
+ * @returns new progress, undefined if the duration is unknown
+ */
+export function skipProgress(p: Progress, now: number, deltaSec: number): Progress | undefined {
+    if (!(p.durationSec > 0)) {
+        return undefined;
+    }
+    // stay one second before the end, otherwise some apps jump to the next item without playing the rest
+    const baseSec = Math.max(0, Math.min(p.durationSec - 1, elapsedAt(p, now) + deltaSec));
+    return { ...p, baseSec, at: now };
+}

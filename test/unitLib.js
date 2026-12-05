@@ -5,7 +5,7 @@
 const assert = require('node:assert/strict');
 const { describe, it } = require('mocha');
 const play = require('../build/lib/play');
-const { progressValues, updateProgress } = require('../build/lib/progress');
+const { progressValues, skipProgress, updateProgress } = require('../build/lib/progress');
 
 const T = 10_000_000;
 const session = (pos, paused = false, id = 'a') => ({
@@ -37,6 +37,15 @@ describe('progress', () => {
         assert.equal(progressValues(updateProgress(p1, session(10, false, 'b'), 9000), 9000).elapsed, 10);
         assert.equal(progressValues(p1, 500_000).elapsed, 100);
         assert.equal(updateProgress(p1, { Id: 's' }, 0), undefined);
+    });
+
+    it('skips relative to the counted position and stays inside the item', () => {
+        const p1 = updateProgress(undefined, session(10), 0);
+        assert.equal(progressValues(skipProgress(p1, 5000, 30), 5000).elapsed, 45);
+        assert.equal(progressValues(skipProgress(p1, 0, -30), 0).elapsed, 0);
+        assert.equal(progressValues(skipProgress(p1, 80_000, 30), 80_000).elapsed, 99);
+        const unknown = updateProgress(undefined, { Id: 's', NowPlayingItem: { Id: 'x' }, PlayState: {} }, 0);
+        assert.equal(skipProgress(unknown, 0, 30), undefined);
     });
 });
 

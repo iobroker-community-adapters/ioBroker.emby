@@ -500,7 +500,11 @@ tests.integration(path.join(__dirname, '..'), {
                     { Name: 'SetShuffle', Arguments: { Shuffle: 'true' } },
                     { Name: 'VolumeDown', Arguments: {} },
                 ]);
-                assert.ok(requests.slice(before).some(r => r.url === '/Sessions/tv1/Playing/FastForward'));
+                // forward is sent as a seek 30 s after the counted position (reported 900 s)
+                const seek = requests.slice(before).find(r => r.url.startsWith('/Sessions/tv1/Playing/Seek'));
+                assert.ok(seek, 'no seek sent for forward');
+                const ticks = Number(new URL(`http://x${seek.url}`).searchParams.get('SeekPositionTicks'));
+                assert.ok(ticks >= 930 * 10_000_000 && ticks < 960 * 10_000_000, `unexpected position ${ticks}`);
             });
 
             it('lists playlists and starts titles, playlists and artists', async function () {

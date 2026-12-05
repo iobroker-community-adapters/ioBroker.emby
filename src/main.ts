@@ -15,7 +15,15 @@ import {
     repeatValue,
     type Playlist,
 } from './lib/play';
-import { progressValues, TICKS_PER_SECOND, updateProgress, type Progress } from './lib/progress';
+import {
+    progressValues,
+    SKIP_BACK_SEC,
+    SKIP_FORWARD_SEC,
+    skipProgress,
+    TICKS_PER_SECOND,
+    updateProgress,
+    type Progress,
+} from './lib/progress';
 import type {
     EmbyDevicesResponse,
     EmbyItem,
@@ -541,6 +549,22 @@ class EmbyAdapter extends utils.Adapter {
         }
         const base = `Sessions/${encodeURIComponent(sessionId)}`;
 
+        if (cmd === 'command.forward' || cmd === 'command.rewind') {
+            const now = Date.now();
+            const prev = this.progress.get(key);
+            const next = prev && skipProgress(prev, now, cmd === 'command.forward' ? SKIP_FORWARD_SEC : -SKIP_BACK_SEC);
+            if (next) {
+                const ticks = Math.round(next.baseSec * TICKS_PER_SECOND);
+                await this.apiPost(`${base}/Playing/Seek?SeekPositionTicks=${ticks}`, {
+                    Command: 'Seek',
+                    SeekPositionTicks: ticks,
+                });
+                this.progress.set(key, next);
+                await this.writeProgress(key, now);
+                await this.setStateAsync(id, state.val, true);
+                return;
+            }
+        }
         if (SIMPLE_COMMANDS[cmd]) {
             await this.apiPost(`${base}/${SIMPLE_COMMANDS[cmd]}`);
             await this.setStateAsync(id, state.val, true);

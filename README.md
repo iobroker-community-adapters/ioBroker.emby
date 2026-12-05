@@ -79,7 +79,7 @@ Write the name into the matching field below `emby.0.<device>.command`. Upper an
 
 ### While something is playing
 
-- **Buttons:** set `command.toggleplay`, `pause`, `play`, `stop`, `next`, `previous`, `forward`, `rewind` to `true`.
+- **Buttons:** set `command.toggleplay`, `pause`, `play`, `stop`, `next`, `previous` to `true`. `forward` jumps 30 s ahead, `rewind` 10 s back.
 - **Jump:** set `command.seek` to a percentage, e.g. `50` for the middle. The position and `media.elapsed` count on every second while something plays.
 - **Volume:** `command.volume` (percent) – or the buttons `volumeUp`, `volumeDown`, `togglemute`.
 - **Repeat and shuffle:** `media.repeat` (`0` off, `1` all, `2` one) and `media.shuffle` for the current list. Only apps that report these functions get the fields.
@@ -166,8 +166,8 @@ Only created for clients that support remote control, and only for commands the 
 | x.command.next | Next item (episode, track) | Button |
 | x.command.previous | Previous item | Button. The iOS app goes back reliably only after the item has played for a few minutes (see [Tested clients](#tested-clients)) |
 | x.command.seek | Playback position in % | Also shows the current position (counts on while playing); write a value 0-100 to jump there |
-| x.command.forward | Skip forward | Button |
-| x.command.rewind | Skip back | Button |
+| x.command.forward | Skip 30 s forward | Button |
+| x.command.rewind | Skip 10 s back | Button |
 | x.command.playTitle | Play a film, series, episode or song | Name or item id, see [Start something](#start-something) |
 | x.command.playPlaylist | Play a playlist | Name or item id; offers the playlists of the server as selection |
 | x.command.playAlbum | Play an album | Name or item id |
@@ -245,7 +245,7 @@ This adapter would not have been possible without the great work of @thewhobox <
 ### **WORK IN PROGRESS**
 - (Schimi1983) Start something on a device by name or id: commands playTitle, playPlaylist (with selection list), playAlbum, playArtist and playShuffled; new state server.playlists
 - (Schimi1983) Playback position (media.elapsed, command.seek) counts on every second while playing
-- (Schimi1983) New states media.repeat and media.shuffle (writable), media.artist, media.album, media.episode, media.itemId, server.activeDevices and server.playingDevices; new buttons volumeUp, volumeDown, forward and rewind
+- (Schimi1983) New states media.repeat and media.shuffle (writable), media.artist, media.album, media.episode, media.itemId, server.activeDevices and server.playingDevices; new buttons volumeUp, volumeDown, forward (30 s) and rewind (10 s), sent as a jump because the Emby apps ignore the fast-forward command
 
 ### 3.1.2 (2026-11-17)
 - (Schimi1983) Repository checker suggestions: @iobroker/testing updated to 6.3.2, .vscode/settings.json with JSON schemas added
