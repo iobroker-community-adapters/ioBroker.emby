@@ -1,0 +1,113 @@
+'use strict';
+
+// Unit tests of the helper modules (run against the build output: npm run build first).
+
+const assert = require('node:assert/strict');
+const { describe, it } = require('mocha');
+const play = require('../build/lib/play');
+const { progressValues, updateProgress } = require('../build/lib/progress');
+
+const T = 10_000_000;
+const session = (pos, paused = false, id = 'a') => ({
+    Id: 's',
+    NowPlayingItem: { Id: id, RunTimeTicks: 100 * T },
+    PlayState: { PositionTicks: pos * T, IsPaused: paused },
+});
+
+describe('progress', () => {
+    it('counts on between two reports and keeps the base while the server repeats the position', () => {
+        const p1 = updateProgress(undefined, session(10), 0);
+        assert.equal(progressValues(p1, 5000).elapsed, 15);
+        const p2 = updateProgress(p1, session(10), 5000);
+        assert.equal(progressValues(p2, 8000).elapsed, 18);
+        assert.equal(progressValues(p2, 8000).seek, 18);
+    });
+
+    it('stops while paused and continues from the shown position', () => {
+        const p1 = updateProgress(undefined, session(10), 0);
+        const paused = updateProgress(p1, session(10, true), 4000);
+        assert.equal(progressValues(paused, 20_000).elapsed, 14);
+        const resumed = updateProgress(paused, session(10), 20_000);
+        assert.equal(progressValues(resumed, 21_000).elapsed, 15);
+    });
+
+    it('takes a new base on a new position or item and stops at the duration', () => {
+        const p1 = updateProgress(undefined, session(10), 0);
+        assert.equal(progressValues(updateProgress(p1, session(50), 1000), 1000).elapsed, 50);
+        assert.equal(progressValues(updateProgress(p1, session(10, false, 'b'), 9000), 9000).elapsed, 10);
+        assert.equal(progressValues(p1, 500_000).elapsed, 100);
+        assert.equal(updateProgress(p1, { Id: 's' }, 0), undefined);
+    });
+});
+
+describe('play', () => {
+    it('recognises item ids', () => {
+        assert.ok(play.isItemId('410224'));
+        assert.ok(play.isItemId('2eaf53d127986249dc66413134b0ef4b'));
+        assert.ok(!play.isItemId('Star City'));
+    });
+
+    it('prefers an exact name', () => {
+        const items = [
+            { Id: '1', Name: 'Band Two' },
+            { Id: '2', Name: 'band' },
+        ];
+        assert.equal(play.bestMatch(items, 'Band').Id, '2');
+        assert.equal(play.bestMatch(items, 'Ban').Id, '1');
+        assert.equal(play.bestMatch([], 'x'), undefined);
+    });
+
+    it('expands albums and artists in track order, sends other items as they are', () => {
+        assert.equal(play.entriesQuery({ Id: '5', Type: 'MusicAlbum' }).ParentId, '5');
+        assert.equal(play.entriesQuery({ Id: '6', Type: 'MusicArtist' }).ArtistIds, '6');
+        assert.equal(
+            play.entriesQuery({ Id: '7', Type: 'MusicArtist' }).SortBy,
+            'Album,ParentIndexNumber,IndexNumber,SortName',
+        );
+        assert.equal(play.entriesQuery({ Id: '8', Type: 'Playlist' }), undefined);
+        assert.equal(play.entriesQuery({ Id: '9', Type: 'Series' }), undefined);
+    });
+
+    it('splits long lists and shuffles them itself', () => {
+        const ids = Array.from({ length: 450 }, (_, i) => String(i));
+        const steps = play.playSteps(ids, false);
+        assert.deepEqual(
+            steps.map(s => [s.command, s.ids.length]),
+            [
+                ['PlayNow', 200],
+                ['PlayLast', 200],
+                ['PlayLast', 50],
+            ],
+        );
+        assert.deepEqual(play.playSteps(['1', '2'], true), [{ command: 'PlayShuffle', ids: ['1', '2'] }]);
+        const mixed = play.playSteps(ids, true, () => 0).flatMap(s => s.ids);
+        assert.equal(mixed.length, 450);
+        assert.notDeepEqual(mixed, ids);
+        assert.deepEqual(play.playSteps([], false), []);
+    });
+
+    it('merges playlists of several users and finds them by name or id', () => {
+        const list = play.mergePlaylists([
+            [{ Id: '2', Name: 'Party', ChildCount: 3 }],
+            [
+                { Id: '2', Name: 'Party' },
+                { Id: '1', Name: 'abend' },
+            ],
+        ]);
+        assert.deepEqual(list, [
+            { id: '1', name: 'abend' },
+            { id: '2', name: 'Party', count: 3 },
+        ]);
+        assert.deepEqual(play.playlistStates(list), { abend: 'abend', Party: 'Party' });
+        assert.equal(play.findPlaylist(list, 'PARTY').id, '2');
+        assert.equal(play.findPlaylist(list, '1').name, 'abend');
+        assert.equal(play.findPlaylist(list, 'none'), undefined);
+    });
+
+    it('maps the repeat mode', () => {
+        assert.equal(play.repeatValue('RepeatNone'), 0);
+        assert.equal(play.repeatValue('RepeatAll'), 1);
+        assert.equal(play.repeatValue('RepeatOne'), 2);
+        assert.equal(play.repeatValue(undefined), null);
+    });
+});

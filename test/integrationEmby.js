@@ -13,7 +13,8 @@ const { WebSocketServer } = require('ws');
 
 const PORT = Number(process.env.EMBY_MOCK_PORT) || 18096;
 const KEY = '0123456789abcdef0123456789abcdef';
-const WEB_DEVICE_ID = 'TW96aWxsYS81LjAgKFdpbmRvd3MgTlQgMTAuMDsgV2luNjQ7IHg2NCkgQXBwbGVXZWJLaXQvNTM3LjM2fDE3NTk5NDkyMzg2NDU1';
+const WEB_DEVICE_ID =
+    'TW96aWxsYS81LjAgKFdpbmRvd3MgTlQgMTAuMDsgV2luNjQ7IHg2NCkgQXBwbGVXZWJLaXQvNTM3LjM2fDE3NTk5NDkyMzg2NDU1';
 const WEB_KEY = crypto.createHash('sha1').update(WEB_DEVICE_ID).digest('hex').substring(0, 16);
 
 const requests = [];
@@ -48,8 +49,60 @@ const server = http.createServer((req, res) => {
         }
         if (req.method === 'GET' && req.url === '/System/Info') {
             res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ ServerName: 'Mock', Version: '4.10.2.0', HasUpdateAvailable: true, HasPendingRestart: false }));
+            res.end(
+                JSON.stringify({
+                    ServerName: 'Mock',
+                    Version: '4.10.2.0',
+                    HasUpdateAvailable: true,
+                    HasPendingRestart: false,
+                }),
+            );
             return;
+        }
+        const json = data => {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(data));
+        };
+        const url = new URL(req.url, 'http://mock');
+        const q = url.searchParams;
+        if (req.method === 'GET' && url.pathname === '/Users') {
+            return json([
+                { Id: 'u1', Name: 'tester' },
+                { Id: 'u2', Name: 'kids' },
+            ]);
+        }
+        if (req.method === 'GET' && url.pathname === '/Users/u1/Items') {
+            return json({ Items: [{ Id: '500', Name: 'Party', Type: 'Playlist', ChildCount: 3 }] });
+        }
+        if (req.method === 'GET' && url.pathname === '/Users/u2/Items') {
+            // shared with the first user, must appear once
+            return json({
+                Items: [
+                    { Id: '500', Name: 'Party', Type: 'Playlist' },
+                    { Id: '501', Name: 'Kids', Type: 'Playlist' },
+                ],
+            });
+        }
+        if (req.method === 'GET' && url.pathname === '/Items') {
+            if (q.get('Ids')) {
+                return json({ Items: [{ Id: q.get('Ids'), Name: 'By id', Type: 'Movie' }] });
+            }
+            if (q.get('ArtistIds') === '700') {
+                // already in track order as requested by SortBy
+                return json({ Items: [{ Id: '703' }, { Id: '701' }, { Id: '702' }] });
+            }
+            if (q.get('SearchTerm') === 'Band' && q.get('IncludeItemTypes') === 'MusicArtist') {
+                return json({
+                    Items: [
+                        { Id: '799', Name: 'Band Two', Type: 'MusicArtist' },
+                        { Id: '700', Name: 'Band', Type: 'MusicArtist' },
+                    ],
+                });
+            }
+            if (q.get('SearchTerm') === 'Star') {
+                return json({ Items: [{ Id: '410', Name: 'Star City', Type: 'Series' }] });
+            }
+            return json({ Items: [] });
         }
         if (req.method === 'GET' && req.url === '/Sessions') {
             res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -70,10 +123,31 @@ function tvSession(playing, remote = true, id = 'tv1') {
         LastActivityDate: '2026-10-27T15:00:00.0000000Z',
         UserName: 'tester',
         SupportsRemoteControl: remote,
-        SupportedCommands: ['DisplayMessage', 'SetVolume', 'Mute', 'Unmute', 'ToggleMute', 'GoHome', 'Back'],
+        UserId: 'u1',
+        SupportedCommands: [
+            'DisplayMessage',
+            'SetVolume',
+            'Mute',
+            'Unmute',
+            'ToggleMute',
+            'GoHome',
+            'Back',
+            'VolumeUp',
+            'VolumeDown',
+            'SetRepeatMode',
+            'SetShuffle',
+        ],
         PlayState: playing
-            ? { MediaSourceId: 'x', IsPaused: false, IsMuted: false, VolumeLevel: 30, PositionTicks: 9000000000 }
-            : {},
+            ? {
+                  MediaSourceId: 'x',
+                  IsPaused: false,
+                  IsMuted: false,
+                  VolumeLevel: 30,
+                  PositionTicks: 9000000000,
+                  RepeatMode: 'RepeatAll',
+                  Shuffle: false,
+              }
+            : { RepeatMode: 'RepeatNone', Shuffle: false },
         NowPlayingItem: playing
             ? {
                   Id: 'm1',
@@ -209,7 +283,11 @@ async function seedLegacyDevice(harness, sid, deviceId) {
         native: {},
     });
     await harness.states.setStateAsync(`${base}.media.title`, { val: `old title ${sid}`, ack: true });
-    await harness.objects.setObjectAsync(`${base}.command`, { type: 'channel', common: { name: 'Command' }, native: {} });
+    await harness.objects.setObjectAsync(`${base}.command`, {
+        type: 'channel',
+        common: { name: 'Command' },
+        native: {},
+    });
     // versions <= 1.3.0 used the invalid type "button"
     await harness.objects.setObjectAsync(`${base}.command.play`, {
         type: 'state',
@@ -350,10 +428,18 @@ tests.integration(path.join(__dirname, '..'), {
                 assert.ok(requests.every(r => !r.url.includes('api_key')));
             });
 
-            it('reports position, duration and server information', async () => {
-                assert.equal(await st('dev-tv.media.elapsed'), 900);
+            it('reports position, duration and server information', async function () {
+                this.timeout(10_000);
+                // the position is counted on every second between two reports of the server
+                const elapsed = await st('dev-tv.media.elapsed');
+                assert.ok(elapsed >= 900 && elapsed < 1000, `elapsed ${elapsed}`);
                 assert.equal(await st('dev-tv.media.duration'), 3600);
-                assert.equal(await st('dev-tv.command.seek'), 25);
+                const seek = await st('dev-tv.command.seek');
+                assert.ok(seek >= 25 && seek < 28, `seek ${seek}`);
+                await sleep(2500);
+                assert.ok((await st('dev-tv.media.elapsed')) >= elapsed + 2);
+                assert.equal(await st('server.activeDevices'), 5);
+                assert.equal(await st('server.playingDevices'), 2);
                 assert.equal(await st('server.name'), 'Mock');
                 assert.equal(await st('server.version'), '4.10.2.0');
                 assert.equal(await st('server.updateAvailable'), true);
@@ -384,8 +470,75 @@ tests.integration(path.join(__dirname, '..'), {
                 assert.equal(seek.url, '/Sessions/tv1/Playing/Seek?SeekPositionTicks=18000000000');
                 assert.deepEqual(JSON.parse(seek.body), { Command: 'Seek', SeekPositionTicks: 18000000000 });
                 const general = requests.filter(r => r.url === '/Sessions/tv1/Command').pop();
-                assert.deepEqual(JSON.parse(general.body), { Name: 'SetSubtitleStreamIndex', Arguments: { Index: '2' } });
+                assert.deepEqual(JSON.parse(general.body), {
+                    Name: 'SetSubtitleStreamIndex',
+                    Arguments: { Index: '2' },
+                });
                 assert.ok(requests.some(r => r.method === 'POST' && r.url === '/Library/Refresh'));
+            });
+
+            it('reports and sets repeat and shuffle, volume buttons', async function () {
+                this.timeout(30_000);
+                assert.equal(await st('dev-tv.media.repeat'), 1);
+                assert.equal(await st('dev-tv.media.shuffle'), false);
+                assert.equal((await obj('dev-tv.media.repeat')).common.role, 'media.mode.repeat');
+                assert.equal((await obj('dev-tv.command.volumeUp')).common.role, 'button.volume.up');
+                // the web client does not report the commands
+                assert.equal(await obj(`${WEB_KEY}.media.repeat`), null);
+                const before = requests.length;
+                await harness.states.setStateAsync('emby.0.dev-tv.media.repeat', { val: 2, ack: false });
+                await harness.states.setStateAsync('emby.0.dev-tv.media.shuffle', { val: true, ack: false });
+                await harness.states.setStateAsync('emby.0.dev-tv.command.volumeDown', { val: true, ack: false });
+                await harness.states.setStateAsync('emby.0.dev-tv.command.forward', { val: true, ack: false });
+                await sleep(2000);
+                const bodies = requests
+                    .slice(before)
+                    .filter(r => r.url === '/Sessions/tv1/Command')
+                    .map(r => JSON.parse(r.body));
+                assert.deepEqual(bodies, [
+                    { Name: 'SetRepeatMode', Arguments: { RepeatMode: 'RepeatOne' } },
+                    { Name: 'SetShuffle', Arguments: { Shuffle: 'true' } },
+                    { Name: 'VolumeDown', Arguments: {} },
+                ]);
+                assert.ok(requests.slice(before).some(r => r.url === '/Sessions/tv1/Playing/FastForward'));
+            });
+
+            it('lists playlists and starts titles, playlists and artists', async function () {
+                this.timeout(30_000);
+                assert.deepEqual(JSON.parse(await st('server.playlists')), [
+                    { id: '501', name: 'Kids' },
+                    { id: '500', name: 'Party', count: 3 },
+                ]);
+                assert.deepEqual((await obj('dev-tv.command.playPlaylist')).common.states, {
+                    Kids: 'Kids',
+                    Party: 'Party',
+                });
+                const before = requests.length;
+                await harness.states.setStateAsync('emby.0.dev-tv.command.playPlaylist', { val: 'party', ack: false });
+                await sleep(1000);
+                await harness.states.setStateAsync('emby.0.dev-tv.command.playArtist', { val: 'Band', ack: false });
+                await sleep(1000);
+                await harness.states.setStateAsync('emby.0.dev-tv.command.playTitle', { val: 'Star', ack: false });
+                await sleep(1000);
+                await harness.states.setStateAsync('emby.0.dev-tv.command.playShuffled', { val: 'Party', ack: false });
+                await sleep(1000);
+                await harness.states.setStateAsync('emby.0.dev-tv.command.playTitle', { val: '12345', ack: false });
+                await sleep(1500);
+                const plays = requests
+                    .slice(before)
+                    .filter(r => r.method === 'POST' && r.url.startsWith('/Sessions/tv1/Playing?'))
+                    .map(r => decodeURIComponent(r.url.substring(r.url.indexOf('?') + 1)));
+                assert.deepEqual(plays, [
+                    'PlayCommand=PlayNow&ItemIds=500',
+                    'PlayCommand=PlayNow&ItemIds=703,701,702',
+                    'PlayCommand=PlayNow&ItemIds=410',
+                    'PlayCommand=PlayShuffle&ItemIds=500',
+                    'PlayCommand=PlayNow&ItemIds=12345',
+                ]);
+                // searches use the user of the client
+                const search = requests.find(r => r.url.startsWith('/Items?') && r.url.includes('SearchTerm=Band'));
+                assert.ok(search.url.includes('UserId=u1'));
+                assert.equal(await st('dev-tv.command.playTitle'), '');
             });
 
             it('sends messages via sendTo', async function () {
