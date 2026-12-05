@@ -316,6 +316,81 @@
       "native": {}
     },
     {
+      "_id": "server.activeDevices",
+      "type": "state",
+      "common": {
+        "name": {
+          "en": "Connected devices",
+          "de": "Verbundene Geräte",
+          "ru": "Подключённые устройства",
+          "pt": "Dispositivos conectados",
+          "nl": "Verbonden apparaten",
+          "fr": "Appareils connectés",
+          "it": "Dispositivi connessi",
+          "es": "Dispositivos conectados",
+          "pl": "Połączone urządzenia",
+          "uk": "Підключені пристрої",
+          "zh-cn": "已连接的设备"
+        },
+        "type": "number",
+        "role": "value",
+        "read": true,
+        "write": false,
+        "def": 0
+      },
+      "native": {}
+    },
+    {
+      "_id": "server.playingDevices",
+      "type": "state",
+      "common": {
+        "name": {
+          "en": "Devices playing",
+          "de": "Geräte, die gerade abspielen",
+          "ru": "Устройства, воспроизводящие сейчас",
+          "pt": "Dispositivos a reproduzir",
+          "nl": "Apparaten die afspelen",
+          "fr": "Appareils en lecture",
+          "it": "Dispositivi in riproduzione",
+          "es": "Dispositivos reproduciendo",
+          "pl": "Urządzenia odtwarzające",
+          "uk": "Пристрої, що відтворюють",
+          "zh-cn": "正在播放的设备"
+        },
+        "type": "number",
+        "role": "value",
+        "read": true,
+        "write": false,
+        "def": 0
+      },
+      "native": {}
+    },
+    {
+      "_id": "server.playlists",
+      "type": "state",
+      "common": {
+        "name": {
+          "en": "Playlists (JSON list with id, name and number of entries)",
+          "de": "Playlists (JSON-Liste mit ID, Name und Anzahl der Einträge)",
+          "ru": "Плейлисты (список JSON с ID, названием и числом записей)",
+          "pt": "Listas de reprodução (lista JSON com ID, nome e número de entradas)",
+          "nl": "Afspeellijsten (JSON-lijst met ID, naam en aantal items)",
+          "fr": "Listes de lecture (liste JSON avec ID, nom et nombre d’entrées)",
+          "it": "Playlist (elenco JSON con ID, nome e numero di voci)",
+          "es": "Listas de reproducción (lista JSON con ID, nombre y número de entradas)",
+          "pl": "Playlisty (lista JSON z ID, nazwą i liczbą pozycji)",
+          "uk": "Плейлисти (список JSON з ID, назвою та кількістю записів)",
+          "zh-cn": "播放列表（含 ID、名称和条目数的 JSON 列表）"
+        },
+        "type": "string",
+        "role": "json",
+        "read": true,
+        "write": false,
+        "def": "[]"
+      },
+      "native": {}
+    },
+    {
       "_id": "server.refreshLibrary",
       "type": "state",
       "common": {

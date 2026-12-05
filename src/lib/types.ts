@@ -22,6 +22,13 @@ export interface EmbyNowPlayingItem {
     SeasonName?: string;
     /** Duration in ticks (1 tick = 100 ns) */
     RunTimeTicks?: number;
+    /** Episode or track number */
+    IndexNumber?: number;
+    /** Season or disc number */
+    ParentIndexNumber?: number;
+    Album?: string | null;
+    AlbumArtist?: string;
+    Artists?: string[];
 }
 
 /** Playback state of a session (`PlayState`) */
@@ -32,6 +39,9 @@ export interface EmbyPlayState {
     IsMuted?: boolean;
     VolumeLevel?: number;
     MediaSourceId?: string;
+    /** RepeatNone, RepeatAll or RepeatOne */
+    RepeatMode?: string;
+    Shuffle?: boolean;
 }
 
 /** One entry of the `Sessions` list */
@@ -41,6 +51,8 @@ export interface EmbySession {
     /** Stable id of the client */
     DeviceId?: string;
     DeviceName?: string;
+    /** User logged in on the client (library permissions of this user apply) */
+    UserId?: string;
     UserName?: string;
     SupportsRemoteControl?: boolean;
     SupportedCommands?: string[];
@@ -83,4 +95,25 @@ export interface SendMessagePayload {
     timeoutMs?: number;
     /** Device key, session id, device id or device name; all connected clients if empty */
     device?: string;
+}
+
+/** Library item returned by `/Items`, `/Users/{id}/Items` and `/Playlists/{id}/Items` */
+export interface EmbyItem {
+    Id: string;
+    Name?: string;
+    /** e.g. Movie, Episode, Audio, MusicAlbum, MusicArtist, Playlist */
+    Type?: string;
+    /** Number of entries (playlists, albums) */
+    ChildCount?: number;
+}
+
+/** Answer of the item queries */
+export interface EmbyItemsResponse {
+    Items?: EmbyItem[];
+}
+
+/** One entry of `GET /Users` */
+export interface EmbyUser {
+    Id?: string;
+    Name?: string;
 }
