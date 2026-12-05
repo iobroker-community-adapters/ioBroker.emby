@@ -244,7 +244,7 @@ This adapter would not have been possible without the great work of @thewhobox <
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 3.2.0 (2026-12-05)
 - (Schimi1983) Start something on a device by name or id: commands playTitle, playPlaylist (with selection list), playAlbum, playArtist and playShuffled; new state server.playlists
 - (Schimi1983) Playback position (media.elapsed, command.seek) counts on every second while playing
 - (Schimi1983) New states media.repeat and media.shuffle (writable), media.artist, media.album, media.episode, media.itemId, server.activeDevices and server.playingDevices; new buttons volumeUp, volumeDown, forward (30 s) and rewind (10 s), sent as a jump because the Emby apps ignore the fast-forward command
@@ -270,31 +270,6 @@ This adapter would not have been possible without the great work of @thewhobox <
 - (Schimi1983) New states info.deviceId and info.sessionId; several sessions of one client (e.g. browser tabs) are shown as one device
 - (Schimi1983) Objects that older versions created for ioBroker connections (other instances, version 1.3.0) are removed and no longer created
 - (Schimi1983) Integration test against a mock Emby server added
-
-### 2.0.0 (2026-10-29)
-- (copilot) Adapter requires node.js >= 22.19.0 now
-- (Schimi1983) Connection is re-established after the server closes it (e.g. server restart), KeepAlive is sent, info.connection reflects the real state
-- (Schimi1983) Only "Sessions" messages are processed as sessions, invalid messages no longer cause errors
-- (Schimi1983) Fixed command.volume (always failed), command.unmute is created for clients reporting "Unmute"
-- (Schimi1983) Messages and dialogs with quotes or line breaks work now
-- (Schimi1983) Commands use https if SSL is enabled, API key is sent as header and no longer logged
-- (Schimi1983) API key is stored encrypted, an existing key is converted automatically (one restart)
-- (Schimi1983) New states info.online and info.lastActivity per session; sessions that disappear are reset to idle
-- (Schimi1983) Current sessions are read via REST right after connecting, the server pushes them only on the next change
-- (Schimi1983) Sessions are polled every 60 s (configurable) to keep info.lastActivity current
-- (Schimi1983) Optional cleanup: objects of clients deleted in Emby (default on) or inactive for a configurable number of days (default off) are removed
-- (Schimi1983) Object types of buttons fixed, empty numbers are written as null, states are only written on change
-- (Schimi1983) Dependencies "request" and "websocket" replaced by native fetch and WebSocket
-- (Schimi1983) API key is entered in a password field
-- (Schimi1983) The adapter no longer shows up as its own device, it connects with a device ID per instance
-- (Schimi1983) Objects of an old session are removed when the same client connects with a new session ID
-- (Schimi1983) Command states are created as soon as a client reports remote control support, not only on adapter start
-- (Schimi1983) Device names follow the display name set in the Emby dashboard; REST calls use the adapter's device ID so they do not appear as an extra client
-- (Schimi1983) README updated: configuration, all objects, broken CodeQL badge removed
-- (Schimi1983) Admin UI migrated to jsonConfig (based on #275), API key is entered in a password field, short-form i18n files
-- (GermanBluefox) Dependencies updated (@iobroker/adapter-core 3.4.3)
-- (GermanBluefox) Package content defined via "files" in package.json, tsconfig added for type checking
-- (GermanBluefox) The adapter was refactored to TypeScript
 
 [Older changelogs can be found there](CHANGELOG_OLD.md)
 
