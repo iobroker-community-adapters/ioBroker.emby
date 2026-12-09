@@ -1315,7 +1315,7 @@ class EmbyAdapter extends utils.Adapter {
      * @param d session from the server
      */
     private async updateSession(sid: string, d: EmbySession): Promise<void> {
-        await this.setValue(`${sid}.info.online`, true);
+        await this.setOnline(sid, true);
         await this.setValue(`${sid}.info.sessionId`, d.Id);
         await this.setValue(`${sid}.info.deviceId`, d.DeviceId || '');
         await this.setValue(`${sid}.info.deviceName`, d.DeviceName || '');
@@ -1608,6 +1608,18 @@ class EmbyAdapter extends utils.Adapter {
     }
 
     /**
+     * Sets info.online and its inverse info.unreachable (role indicator.maintenance.unreach,
+     * required by the type detector; indicator.reachable is deprecated but kept for compatibility).
+     *
+     * @param sid object id of the client
+     * @param online whether the server currently reports the client
+     */
+    private async setOnline(sid: string, online: boolean): Promise<void> {
+        await this.setValue(`${sid}.info.online`, online);
+        await this.setValue(`${sid}.info.unreachable`, !online);
+    }
+
+    /**
      * Marks a client the server no longer reports (client closed, TV switched off).
      *
      * @param sid object id of the client
@@ -1618,12 +1630,16 @@ class EmbyAdapter extends utils.Adapter {
             return;
         }
         this.log.debug(`Client ${sid} is no longer active`);
-        // objects created by versions <= 1.3.0 have no info.online yet
+        // objects created by versions <= 1.3.0 have no info.online yet, versions <= 3.2.0 no info.unreachable
         await this.extendObjectAsync(
             `${sid}.info.online`,
             roState('Connected to the server', 'boolean', 'indicator.reachable'),
         );
-        await this.setValue(`${sid}.info.online`, false);
+        await this.extendObjectAsync(
+            `${sid}.info.unreachable`,
+            roState('Not connected to the server', 'boolean', 'indicator.maintenance.unreach'),
+        );
+        await this.setOnline(sid, false);
         this.progress.delete(sid);
         this.durationOf.delete(sid);
         await this.clearMedia(sid);
@@ -1691,6 +1707,7 @@ class EmbyAdapter extends utils.Adapter {
             media: { type: 'channel', common: { name: tr('Now playing') }, native: {} },
             posters: { type: 'channel', common: { name: tr('Posters') }, native: {} },
             'info.online': roState('Connected to the server', 'boolean', 'indicator.reachable'),
+            'info.unreachable': roState('Not connected to the server', 'boolean', 'indicator.maintenance.unreach'),
             'info.deviceId': roState('Emby device id', 'string', 'text'),
             'info.sessionId': roState('Current Emby session id', 'string', 'text'),
             'info.deviceName': roState('Device name', 'string', 'info.name'),
