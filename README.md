@@ -111,6 +111,7 @@ The server states are read every 10 minutes and need the API key.
 | Object | Description | Info |
 | ------------- | ------------- | ------------- |
 | x.info.online | Session is currently reported by the server | `false` after the client was closed or switched off |
+| x.info.unreachable | Opposite of `info.online` | `true` while the client is switched off. Used by visualisations and voice assistants to show the device as offline |
 | x.info.deviceId | Emby device ID of the client | |
 | x.info.sessionId | Current Emby session ID | Changes when the client reconnects |
 | x.info.deviceName | Name of the device |  |
@@ -244,6 +245,9 @@ This adapter would not have been possible without the great work of @thewhobox <
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+- (Schimi1983) New state info.unreachable per device (opposite of info.online, role indicator.maintenance.unreach), so visualisations and voice assistants detect offline devices
+
 ### 3.2.0 (2026-12-05)
 - (Schimi1983) Start something on a device by name or id: commands playTitle, playPlaylist (with selection list), playAlbum, playArtist and playShuffled; new state server.playlists
 - (Schimi1983) Playback position (media.elapsed, command.seek) counts on every second while playing

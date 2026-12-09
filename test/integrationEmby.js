@@ -390,6 +390,7 @@ tests.integration(path.join(__dirname, '..'), {
                 assert.equal(await st('info.connection'), true);
                 assert.equal(await st('dev-tv.info.online'), true);
                 assert.equal(await st('dev-tv.info.sessionId'), 'tv1');
+                assert.equal(await st('dev-tv.info.unreachable'), false);
                 assert.equal(await st('dev-tv.info.deviceId'), 'dev-tv');
                 assert.equal(await st('dev-tv.media.state'), 'playing');
                 assert.equal(await st('dev-tv.media.title'), 'Film "mit" Quotes');
@@ -579,6 +580,7 @@ tests.integration(path.join(__dirname, '..'), {
                 assert.equal(await obj('dev-pc'), null);
                 assert.equal(await obj('dev-old'), null);
                 assert.equal(await st('dev-recent.info.online'), false);
+                assert.equal(await st('dev-recent.info.unreachable'), true);
                 assert.notEqual(await obj('dev-recent'), null);
                 // commands follow the new session id
                 await harness.states.setStateAsync('emby.0.dev-tv.command.pause', { val: true, ack: false });
