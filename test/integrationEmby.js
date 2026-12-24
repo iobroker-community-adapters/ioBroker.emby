@@ -24,6 +24,8 @@ let currentSocket = null;
 let currentSessions = [];
 /** Answers commands to clients with an error */
 let failCommands = false;
+/** Playlists of the second user added during the test */
+const newPlaylists = [];
 
 const server = http.createServer((req, res) => {
     let body = '';
@@ -82,6 +84,7 @@ const server = http.createServer((req, res) => {
                 Items: [
                     { Id: '500', Name: 'Party', Type: 'Playlist' },
                     { Id: '501', Name: 'Kids', Type: 'Playlist' },
+                    ...newPlaylists,
                 ],
             });
         }
@@ -663,6 +666,27 @@ tests.integration(path.join(__dirname, '..'), {
                 assert.notEqual(await obj('dev-tv.media.title'), null);
                 assert.equal(await obj('dev-recent'), null);
                 assert.equal(await harness.states.getStateAsync('emby.0.dev-recent.media.title'), null);
+            });
+
+            it('does not write the playlist selection of a deleted client', async function () {
+                this.timeout(30_000);
+                const id = `emby.0.${WEB_KEY}`;
+                const rows = (await harness.objects.getObjectListAsync({ startkey: id, endkey: `${id}.香` })).rows;
+                assert.ok(rows.some(row => row.id === `${id}.command.playPlaylist`));
+                for (const row of rows) {
+                    await harness.objects.delObjectAsync(row.id);
+                    await harness.states.delState(row.id);
+                }
+                // the playlists are read again after a new connection (5 s after the loss)
+                newPlaylists.push({ Id: '502', Name: 'New', Type: 'Playlist' });
+                currentSocket.close();
+                await sleep(9000);
+                assert.deepEqual((await obj('dev-tv.command.playPlaylist')).common.states, {
+                    Kids: 'Kids',
+                    New: 'New',
+                    Party: 'Party',
+                });
+                assert.equal(await obj(`${WEB_KEY}.command.playPlaylist`), null);
             });
         });
     },

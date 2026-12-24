@@ -54,6 +54,8 @@ There is no `tasks.ts`: the admin is pure JsonConfig, so nothing is left to do b
     `media.shuffle`) are always confirmed: `confirmRejected()` writes the actual value back if a command was not
     carried out (`confirmed`, filled by `setValue()` and on start by `loadConfirmedValues()`; seek from `progress`).
     Commands left unconfirmed by the last run are not sent again, their value becomes `null` (unknown).
+  - `onObjectChange`/`deleteDeviceObjects()`: a deleted client is removed from `progress` and `seekable`, otherwise the
+    position timer and the playlist selection would write to objects that no longer exist.
   - `server.*` (instanceObjects): `refreshServerInfo()` reads `GET /System/Info` on connect and every 10 min;
     `server.refreshLibrary` → `POST /Library/Refresh`.
   - `command.seek` is in % (role `media.seek`); `durationOf` keeps the duration of the current item per device.

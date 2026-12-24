@@ -249,6 +249,7 @@ This adapter would not have been possible without the great work of @thewhobox <
 
 - (Schimi1983) Volume, position, repeat and shuffle return to the actual value if a command could not be carried out (device switched off, invalid value, server error) instead of keeping the written value
 - (Schimi1983) Repeat and shuffle are confirmed right after they were sent, also for apps that do not report them back
+- (Schimi1983) Deleted devices no longer leave a single playlist object behind
 
 ### 3.3.0 (2026-12-09)
 - (Schimi1983) New state info.unreachable per device (opposite of info.online, role indicator.maintenance.unreach), so visualisations and voice assistants detect offline devices

@@ -506,6 +506,11 @@ class EmbyAdapter extends utils.Adapter {
         // a deleted device that is no longer active must not be recreated by markDeviceOffline
         this.activeDevices.delete(sid);
         delete this.laststates[sid];
+        // neither the position timer nor the playlist selection may write to deleted objects; both are set
+        // up again with the next session report
+        this.seekable.delete(sid);
+        this.progress.delete(sid);
+        this.updateProgressTimer();
     }
 
     /**
@@ -886,6 +891,10 @@ class EmbyAdapter extends utils.Adapter {
         }
         const id = `${key}.command.playPlaylist`;
         try {
+            if (!(await this.getObjectAsync(id))) {
+                // deleted in the meantime; extendObject would create an object without type
+                return;
+            }
             // extendObject merges common.states: clear first, otherwise deleted playlists would stay
             await this.extendObjectAsync(id, { common: { states: null as unknown as Record<string, string> } });
             await this.extendObjectAsync(id, {
@@ -1682,6 +1691,10 @@ class EmbyAdapter extends utils.Adapter {
         delete this.timeoutstarted[sid];
         delete this.laststates[sid];
         this.durationOf.delete(sid);
+        this.userOf.delete(sid);
+        this.seekable.delete(sid);
+        this.progress.delete(sid);
+        this.updateProgressTimer();
         FEEDBACK_STATES.forEach(id => this.confirmed.delete(`${sid}.${id}`));
         await this.delObjectAsync(sid, { recursive: true });
     }
