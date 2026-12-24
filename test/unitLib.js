@@ -175,3 +175,84 @@ describe('names', () => {
         }
     });
 });
+
+/** Creates the adapter with a small fake instead of adapter-core, which needs an installed js-controller */
+function createAdapter(objects) {
+    class FakeAdapter {
+        constructor() {
+            this.namespace = 'emby.0';
+            this.objects = objects;
+            this.writes = [];
+            this.log = { info() {} };
+        }
+        on() {}
+        async getAdapterObjectsAsync() {
+            return this.objects;
+        }
+        async setObjectNotExistsAsync(id, obj) {
+            this.objects[`${this.namespace}.${id}`] ??= obj;
+        }
+        async extendObjectAsync(id, obj) {
+            await this.extendForeignObjectAsync(`${this.namespace}.${id}`, obj);
+        }
+        async extendForeignObjectAsync(id, obj) {
+            this.writes.push(id);
+            const old = this.objects[id];
+            this.objects[id] = { ...old, ...obj, common: { ...old?.common, ...obj.common } };
+        }
+    }
+    const core = require.resolve('@iobroker/adapter-core');
+    const main = require.resolve('../build/main.js');
+    const original = require.cache[core];
+    require.cache[core] = { id: core, filename: core, loaded: true, exports: { Adapter: FakeAdapter } };
+    delete require.cache[main];
+    try {
+        return require(main)({});
+    } finally {
+        delete require.cache[main];
+        if (original) {
+            require.cache[core] = original;
+        } else {
+            delete require.cache[core];
+        }
+    }
+}
+
+describe('roles', () => {
+    const ROLES = { 'info.userName': 'text', 'media.seriesName': 'text', 'media.episode': 'value' };
+
+    it('corrects the stored roles of all clients and keeps name, type and custom settings', async () => {
+        const custom = { 'history.0': { enabled: true } };
+        const state = (type, role) => ({ type: 'state', common: { name: 'My name', type, role, custom }, native: {} });
+        const adapter = createAdapter({
+            'emby.0.dev1.info.userName': state('string', 'info.name'),
+            'emby.0.dev1.info.deviceName': state('string', 'info.name'),
+            'emby.0.dev1.media.title': state('string', 'media.title'),
+            'emby.0.dev1.media.seriesName': state('string', 'media.title'),
+            'emby.0.dev1.media.episode': state('number', 'media.episode'),
+        });
+        await adapter.updateStoredRoles();
+        assert.deepEqual(adapter.objects, {
+            'emby.0.dev1.info.userName': state('string', 'text'),
+            'emby.0.dev1.info.deviceName': state('string', 'info.name'),
+            'emby.0.dev1.media.title': state('string', 'media.title'),
+            'emby.0.dev1.media.seriesName': state('string', 'text'),
+            'emby.0.dev1.media.episode': state('number', 'value'),
+        });
+        // the next start writes nothing
+        adapter.writes = [];
+        await adapter.updateStoredRoles();
+        assert.deepEqual(adapter.writes, []);
+    });
+
+    it('creates a new client with the same roles', async () => {
+        const adapter = createAdapter({});
+        await adapter.createDeviceObjects('dev1', { Id: 's', DeviceId: 'dev1', DeviceName: 'TV' });
+        for (const [id, role] of Object.entries(ROLES)) {
+            assert.equal(adapter.objects[`emby.0.dev1.${id}`].common.role, role, id);
+        }
+        adapter.writes = [];
+        await adapter.updateStoredRoles();
+        assert.deepEqual(adapter.writes, []);
+    });
+});

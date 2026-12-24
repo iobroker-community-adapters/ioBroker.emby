@@ -58,12 +58,13 @@ const PLAIN_DEVICE_ID = /^[A-Za-z0-9_-]{1,40}$/;
 /** Ids of the adapter's own channels; a device must never get one of them. */
 const RESERVED_IDS = new Set(['info', 'server']);
 /**
- * Roles corrected in 3.1.0 to the official ioBroker state roles, by state id below the device. Objects of clients
+ * Roles corrected since 3.1.0 to the official ioBroker state roles, by state id below the device. Objects of clients
  * that are not connected at start are updated by updateStoredRoles(), the others by createDeviceObjects().
  */
 const ROLE_UPDATES: Record<string, string> = {
     'command.play': 'button.play',
     'command.pause': 'button.pause',
+    'info.userName': 'text',
     'media.genres': 'media.genre',
     'media.year': 'media.date',
     'media.type': 'text',
@@ -75,6 +76,8 @@ const ROLE_UPDATES: Record<string, string> = {
     'media.backdropimage': 'text',
     'media.rating': 'value',
     'media.ratio': 'value',
+    'media.seriesName': 'text',
+    'media.episode': 'value',
     'posters.main': 'media.cover',
     'posters.season': 'text.url',
     'posters.episode': 'text.url',
@@ -1816,7 +1819,7 @@ class EmbyAdapter extends utils.Adapter {
             'info.deviceId': roState('Emby device id', 'string', 'text'),
             'info.sessionId': roState('Current Emby session id', 'string', 'text'),
             'info.deviceName': roState('Device name', 'string', 'info.name'),
-            'info.userName': roState('User', 'string', 'info.name'),
+            'info.userName': roState('User', 'string', 'text'),
             'info.supportedCommands': roState('Supported commands', 'string', 'json'),
             'info.lastActivity': roState('Last activity', 'number', 'date'),
             'media.state': {
@@ -1833,7 +1836,7 @@ class EmbyAdapter extends utils.Adapter {
             },
             'media.isMuted': roState('Muted', 'boolean', 'media.mute'),
             'media.title': roState('Title', 'string', 'media.title'),
-            'media.seriesName': roState('Series', 'string', 'media.title'),
+            'media.seriesName': roState('Series', 'string', 'text'),
             'media.seasonName': roState('Season', 'string', 'media.season'),
             'media.type': roState('Type', 'string', 'text'),
             'media.description': roState('Description', 'string', 'text'),
@@ -1849,7 +1852,7 @@ class EmbyAdapter extends utils.Adapter {
             'media.itemId': roState('Emby id of the item', 'string', 'text'),
             'media.album': roState('Album', 'string', 'media.album'),
             'media.artist': roState('Artist', 'string', 'media.artist'),
-            'media.episode': roState('Episode number', 'number', 'media.episode'),
+            'media.episode': roState('Episode number', 'number', 'value'),
             'media.elapsed': {
                 type: 'state',
                 common: {

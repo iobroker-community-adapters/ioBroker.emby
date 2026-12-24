@@ -247,6 +247,7 @@ This adapter would not have been possible without the great work of @thewhobox <
 -->
 ### **WORK IN PROGRESS**
 
+- (Schimi1983) **BREAKING:** corrected the roles of `info.userName`, `media.seriesName` and `media.episode` - only scripts or visualizations that search data points by role are affected and have to be adapted
 - (Schimi1983) Volume, position, repeat and shuffle return to the actual value if a command could not be carried out (device switched off, invalid value, server error) instead of keeping the written value
 - (Schimi1983) Repeat and shuffle are confirmed right after they were sent, also for apps that do not report them back
 - (Schimi1983) The server address may be entered with http:// or https:// in front or with spaces around it; an invalid address is logged as warning only once instead of every 5 seconds

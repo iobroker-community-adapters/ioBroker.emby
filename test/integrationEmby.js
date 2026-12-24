@@ -482,6 +482,9 @@ tests.integration(path.join(__dirname, '..'), {
                 assert.equal((await obj('dev-tv.command.play')).common.role, 'button.play');
                 assert.equal((await obj('dev-tv.command.pause')).common.role, 'button.pause');
                 assert.equal((await obj('dev-tv.media.genres')).common.role, 'media.genre');
+                assert.equal((await obj('dev-tv.media.seriesName')).common.role, 'text');
+                assert.equal((await obj('dev-tv.media.episode')).common.role, 'value');
+                assert.equal((await obj('dev-tv.info.userName')).common.role, 'text');
                 assert.equal((await obj('dev-tv.posters.main')).common.role, 'media.cover');
                 assert.equal((await obj('dev-tv.command.previous')).common.role, 'button.prev');
                 assert.equal((await obj('dev-tv.command.stop')).common.role, 'button.stop');
