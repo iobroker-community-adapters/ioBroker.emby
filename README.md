@@ -245,7 +245,7 @@ This adapter would not have been possible without the great work of @thewhobox <
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 3.4.0 (2026-12-24)
 
 - (Schimi1983) Corrected the roles of `info.userName`, `media.seriesName` and `media.episode` - only scripts or visualizations that search data points by role are affected and have to be adapted
 - (Schimi1983) Volume, position, repeat and shuffle return to the actual value if a command could not be carried out (device switched off, invalid value, server error) instead of keeping the written value
@@ -270,12 +270,6 @@ This adapter would not have been possible without the great work of @thewhobox <
 
 ### 3.1.1 (2026-11-04)
 - (Schimi1983) Roles of existing states corrected to the official ioBroker state roles (e.g. button.play, media.genre, media.cover, text); object IDs and values are unchanged
-
-### 3.1.0 (2026-11-03)
-- (GermanBluefox) Repository maintenance: added email to copyright line in README and LICENSE (#330)
-- (Schimi1983) New commands stop, next, previous, seek (in %) and generalCommand; new states media.elapsed and media.duration
-- (Schimi1983) New server states (name, version, update available, restart pending) and button to scan all libraries
-- (Schimi1983) Messages can be sent from scripts with sendTo('emby.0', 'message', {...})
 
 [Older changelogs can be found there](CHANGELOG_OLD.md)
 

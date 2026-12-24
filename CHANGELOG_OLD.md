@@ -1,10 +1,15 @@
 # Older changes
+## 3.1.0 (2026-11-03)
+- (GermanBluefox) Repository maintenance: added email to copyright line in README and LICENSE (#330)
+- (Schimi1983) New commands stop, next, previous, seek (in %) and generalCommand; new states media.elapsed and media.duration
+- (Schimi1983) New server states (name, version, update available, restart pending) and button to scan all libraries
+- (Schimi1983) Messages can be sent from scripts with sendTo('emby.0', 'message', {...})
+
 ## 3.0.0 (2026-10-29)
 - (Schimi1983) **BREAKING:** Clients are identified by the Emby device ID instead of the session ID, so the object IDs no longer change when a client reconnects. Existing objects including values, history settings and room/function assignments are migrated automatically; scripts and visualisations using the old IDs have to be adjusted (see README)
 - (Schimi1983) New states info.deviceId and info.sessionId; several sessions of one client (e.g. browser tabs) are shown as one device
 - (Schimi1983) Objects that older versions created for ioBroker connections (other instances, version 1.3.0) are removed and no longer created
 - (Schimi1983) Integration test against a mock Emby server added
-
 
 ## 2.0.0 (2026-10-29)
 - (copilot) Adapter requires node.js >= 22.19.0 now
