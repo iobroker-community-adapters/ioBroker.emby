@@ -25,6 +25,7 @@ import {
     updateProgress,
     type Progress,
 } from './lib/progress';
+import { parseServer } from './lib/server';
 import type {
     EmbyDevicesResponse,
     EmbyItem,
@@ -216,6 +217,10 @@ class EmbyAdapter extends utils.Adapter {
     private playlistStatesJson = '';
     /** API key, resolved once at start (see migratePlainApiKey). */
     private apiKey = '';
+    /** Server address from the settings without protocol, e.g. 192.168.0.100:8096 */
+    private serverAddress = '';
+    /** Use https/wss */
+    private useSSL = false;
     /** State id → last confirmed value of the FEEDBACK_STATES, written back if a command is rejected. */
     private readonly confirmed = new Map<string, ioBroker.StateValue>();
 
@@ -249,7 +254,10 @@ class EmbyAdapter extends utils.Adapter {
             // connection started now would be cut off, and its timers would be created while stopping.
             return;
         }
-        if (!this.config.ip || this.config.ip === '0.0.0.0:8096') {
+        const { address, secure } = parseServer(this.config.ip, this.config.isSSL);
+        this.serverAddress = address;
+        this.useSSL = secure;
+        if (!address || address === '0.0.0.0:8096') {
             this.log.error('No server address configured (IP:Port).');
             return;
         }
@@ -315,7 +323,7 @@ class EmbyAdapter extends utils.Adapter {
 
     /** Base URL of the server for REST calls (honours the SSL option), e.g. http://192.168.0.100:8096 */
     private baseUrl(): string {
-        return `${this.config.isSSL ? 'https' : 'http'}://${this.config.ip}`;
+        return `${this.useSSL ? 'https' : 'http'}://${this.serverAddress.replace(/\/+$/, '')}`;
     }
 
     /**
@@ -997,15 +1005,20 @@ class EmbyAdapter extends utils.Adapter {
         if (this.stopping) {
             return;
         }
-        const prefix = this.config.isSSL ? 'wss://' : 'ws://';
-        const url = `${prefix}${this.config.ip}?api_key=${encodeURIComponent(this.apiKey)}&deviceId=${encodeURIComponent(this.ownDeviceId())}`;
-        this.log.debug(`try to connect to: ${this.config.ip}`);
+        const prefix = this.useSSL ? 'wss://' : 'ws://';
+        const url = `${prefix}${this.serverAddress}?api_key=${encodeURIComponent(this.apiKey)}&deviceId=${encodeURIComponent(this.ownDeviceId())}`;
+        this.log.debug(`try to connect to: ${this.serverAddress}`);
 
         let connection: WebSocket;
         try {
             connection = new WebSocket(url);
         } catch (e) {
-            this.log.warn(`Connection could not be established: ${(e as Error).message}`);
+            // thrown for an address that is no valid URL; every further attempt fails the same way, so only the
+            // first one is a warning
+            this.reconnectAttempts++;
+            this.log[this.reconnectAttempts === 1 ? 'warn' : 'debug'](
+                `Connection could not be established: ${(e as Error).message}. Check the server address "${this.serverAddress}" in the instance settings.`,
+            );
             this.scheduleReconnect();
             return;
         }
@@ -1036,7 +1049,7 @@ class EmbyAdapter extends utils.Adapter {
 
     /** Connection established: subscribe to session updates and start keepalive. */
     private onSocketOpen(): void {
-        this.log.info(`connected with emby (${this.config.ip})`);
+        this.log.info(`connected with emby (${this.serverAddress})`);
         this.reconnectAttempts = 0;
         void this.setState('info.connection', true, true);
         // Emby 4.10 pushes "Sessions" only when something changes (the interval in the

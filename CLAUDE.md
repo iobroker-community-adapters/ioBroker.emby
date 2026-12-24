@@ -32,7 +32,10 @@ There is no `tasks.ts`: the admin is pure JsonConfig, so nothing is left to do b
   - WebSocket (native `WebSocket`, Node >= 22): `ws(s)://<ip>?api_key=…&deviceId=ioBroker-<namespace>`.
     On open: `SessionsStart`, KeepAlive every 30 s (or half of `ForceKeepAlive`), `refreshSessions()`.
     On close: reconnect after 5 s, doubled per failed attempt up to 60 s (`reconnectDelay()`); only the first
-    failure of an outage is logged as warning. Only `Sessions` messages are processed as session lists.
+    failure of an outage is logged as warning (also for an address that is no valid URL). Only `Sessions` messages
+    are processed as session lists.
+  - Server address: `config.ip` is read once in `onReady` by `parseServer()` (`src/lib/server.ts`: spaces and protocol
+    removed, an explicit `https://` switches SSL on). Use `serverAddress`/`useSSL`/`baseUrl()`, not `this.config.ip`.
   - REST (native `fetch`): API key as `X-Emby-Token` header, never in the URL. `GET /Sessions`, `GET /Devices`,
     `POST /Sessions/<id>/…` for commands.
   - `handleSessions()` runs serialised through `sessionQueue`. Sessions are grouped by device key (several sessions
@@ -70,8 +73,8 @@ There is no `tasks.ts`: the admin is pure JsonConfig, so nothing is left to do b
     report the commands. The sent value is confirmed right away, the next session report corrects it if necessary.
   - `onMessage`: `sendTo(..., 'message', { text, header?, timeoutMs?, device? })` → `sendMessageToClients()`.
 - `src/lib/types.ts` — Emby payloads (sessions, devices, socket messages, items, users).
-- `src/lib/progress.ts`, `src/lib/play.ts` — pure helpers (position, play commands, playlists), unit tested in
-  `test/unitLib.js` against the build output.
+- `src/lib/progress.ts`, `src/lib/play.ts`, `src/lib/server.ts` — pure helpers (position, play commands, playlists,
+  server address), unit tested in `test/unitLib.js` against the build output.
 - `src/lib/names.ts` — translations of all object names.
 - `src/lib/adapter-config.d.ts` — typed `this.config`; must match `native` in `io-package.json` and
   `admin/jsonConfig.json`.

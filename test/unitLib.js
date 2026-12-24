@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const { describe, it } = require('mocha');
 const play = require('../build/lib/play');
 const { progressValues, skipProgress, updateProgress } = require('../build/lib/progress');
+const { parseServer } = require('../build/lib/server');
 
 const T = 10_000_000;
 const session = (pos, paused = false, id = 'a') => ({
@@ -118,6 +119,38 @@ describe('play', () => {
         assert.equal(play.repeatValue('RepeatAll'), 1);
         assert.equal(play.repeatValue('RepeatOne'), 2);
         assert.equal(play.repeatValue(undefined), null);
+    });
+});
+
+describe('server address', () => {
+    it('keeps an address entered as documented', () => {
+        assert.deepEqual(parseServer('192.168.0.100:8096', false), { address: '192.168.0.100:8096', secure: false });
+        assert.deepEqual(parseServer('emby.example.com', true), { address: 'emby.example.com', secure: true });
+    });
+
+    it('removes spaces and the protocol, the result is a valid URL', () => {
+        for (const ip of [
+            ' 192.168.0.100:8096',
+            '192.168.0.100:8096 ',
+            'http://192.168.0.100:8096',
+            'WS://192.168.0.100:8096',
+        ]) {
+            const { address, secure } = parseServer(ip, false);
+            assert.equal(address, '192.168.0.100:8096', ip);
+            assert.equal(secure, false, ip);
+            assert.equal(new URL(`ws://${address}?api_key=x`).host, '192.168.0.100:8096');
+        }
+    });
+
+    it('never turns an explicit https address into an unencrypted connection', () => {
+        assert.deepEqual(parseServer('https://emby.example.com', false), { address: 'emby.example.com', secure: true });
+        assert.equal(parseServer('http://emby.example.com', true).secure, true);
+    });
+
+    it('keeps the path of a reverse proxy and an empty address', () => {
+        assert.equal(parseServer('example.com/emby/', true).address, 'example.com/emby/');
+        assert.equal(parseServer('  ', false).address, '');
+        assert.equal(parseServer(undefined, false).address, '');
     });
 });
 
