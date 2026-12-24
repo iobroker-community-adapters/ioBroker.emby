@@ -1,8 +1,8 @@
 'use strict';
 
 // Integration test against a mock Emby server (HTTP + WebSocket on 127.0.0.1).
-// Covers: API key migration (separate suite), keepalive, invalid messages, commands, reconnect, offline marking,
-// device ids as object ids, migration of objects of version 2.x / 1.3.0, cleanup.
+// Covers: API key migration (separate suite), keepalive, invalid messages, commands (also rejected ones), reconnect,
+// offline marking, device ids as object ids, migration of objects of version 2.x / 1.3.0, cleanup.
 
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -22,6 +22,8 @@ const wsReceived = [];
 let connections = 0;
 let currentSocket = null;
 let currentSessions = [];
+/** Answers commands to clients with an error */
+let failCommands = false;
 
 const server = http.createServer((req, res) => {
     let body = '';
@@ -107,6 +109,11 @@ const server = http.createServer((req, res) => {
         if (req.method === 'GET' && req.url === '/Sessions') {
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify(currentSessions));
+            return;
+        }
+        if (req.method === 'POST' && failCommands) {
+            res.writeHead(500);
+            res.end();
             return;
         }
         res.writeHead(204);
@@ -321,6 +328,13 @@ tests.integration(path.join(__dirname, '..'), {
             let harness;
             const st = async id => (await harness.states.getStateAsync(`emby.0.${id}`))?.val;
             const obj = id => harness.objects.getObjectAsync(`emby.0.${id}`);
+            const write = (id, val) => harness.states.setStateAsync(`emby.0.${id}`, { val, ack: false });
+            /** Value of a command state, fails if it is not confirmed */
+            const confirmed = async id => {
+                const state = await harness.states.getStateAsync(`emby.0.${id}`);
+                assert.equal(state?.ack, true, `${id} is not confirmed`);
+                return state.val;
+            };
 
             before(async function () {
                 this.timeout(60_000);
@@ -339,6 +353,18 @@ tests.integration(path.join(__dirname, '..'), {
                     common: { name: 'Living room', members: ['emby.0.sess-legacy.media.title'] },
                     native: {},
                 });
+                // command written while the adapter was not running
+                await harness.objects.setObjectAsync('emby.0.dev-recent', {
+                    type: 'device',
+                    common: { name: 'Recent Phone' },
+                    native: { deviceId: 'dev-recent' },
+                });
+                await harness.objects.setObjectAsync('emby.0.dev-recent.command.volume', {
+                    type: 'state',
+                    common: { name: 'Volume', type: 'number', role: 'level.volume', read: true, write: true },
+                    native: {},
+                });
+                await harness.states.setStateAsync('emby.0.dev-recent.command.volume', { val: 77, ack: false });
                 await harness.enableSendTo();
                 await harness.startAdapterAndWait();
                 await sleep(8000);
@@ -508,6 +534,35 @@ tests.integration(path.join(__dirname, '..'), {
                 assert.ok(ticks >= 930 * 10_000_000 && ticks < 960 * 10_000_000, `unexpected position ${ticks}`);
             });
 
+            it('confirms commands that were not carried out with the actual value', async function () {
+                this.timeout(30_000);
+                // written while the adapter was not running: not sent, the real value is unknown
+                assert.equal(await confirmed('dev-recent.command.volume'), null);
+                // the poll (5 s) writes the values of the mock server again after the commands of the tests before
+                await sleep(6000);
+                const before = requests.length;
+                await write('dev-tv.command.volume', 200);
+                await write('dev-tv.command.seek', 150);
+                await write('dev-tv.media.repeat', 7);
+                await sleep(500);
+                assert.equal(await confirmed('dev-tv.command.volume'), 30);
+                const seek = await confirmed('dev-tv.command.seek');
+                assert.ok(seek >= 25 && seek < 30, `seek ${seek}`);
+                assert.equal(await confirmed('dev-tv.media.repeat'), 1);
+                assert.deepEqual(
+                    requests.slice(before).filter(r => r.method === 'POST'),
+                    [],
+                );
+                // the server rejects the command
+                failCommands = true;
+                await write('dev-tv.command.volume', 40);
+                await write('dev-tv.media.shuffle', true);
+                await sleep(500);
+                failCommands = false;
+                assert.equal(await confirmed('dev-tv.command.volume'), 30);
+                assert.equal(await confirmed('dev-tv.media.shuffle'), false);
+            });
+
             it('lists playlists and starts titles, playlists and artists', async function () {
                 this.timeout(30_000);
                 assert.deepEqual(JSON.parse(await st('server.playlists')), [
@@ -586,6 +641,10 @@ tests.integration(path.join(__dirname, '..'), {
                 await harness.states.setStateAsync('emby.0.dev-tv.command.pause', { val: true, ack: false });
                 await sleep(1000);
                 assert.ok(requests.some(r => r.url === '/Sessions/tv2/Playing/Pause'));
+                // the browser is closed: nothing is sent, the position is unknown
+                await write(`${WEB_KEY}.command.seek`, 50);
+                await sleep(500);
+                assert.equal(await confirmed(`${WEB_KEY}.command.seek`), null);
             });
 
             it('recreates objects deleted by the user and does not resurrect inactive ones', async function () {

@@ -50,6 +50,10 @@ There is no `tasks.ts`: the admin is pure JsonConfig, so nothing is left to do b
     `migrateDevice()` copies objects incl. `common.custom`, the current values and enum memberships, then deletes
     the old objects.
   - `onStateChange`: writes to `<sid>.command.*` are sent to the server; writes to info/media/posters are acked.
+    States that are writable and readable (`FEEDBACK_STATES`: `command.seek`, `command.volume`, `media.repeat`,
+    `media.shuffle`) are always confirmed: `confirmRejected()` writes the actual value back if a command was not
+    carried out (`confirmed`, filled by `setValue()` and on start by `loadConfirmedValues()`; seek from `progress`).
+    Commands left unconfirmed by the last run are not sent again, their value becomes `null` (unknown).
   - `server.*` (instanceObjects): `refreshServerInfo()` reads `GET /System/Info` on connect and every 10 min;
     `server.refreshLibrary` → `POST /Library/Refresh`.
   - `command.seek` is in % (role `media.seek`); `durationOf` keeps the duration of the current item per device.
@@ -61,7 +65,7 @@ There is no `tasks.ts`: the admin is pure JsonConfig, so nothing is left to do b
     lists are split into PlayNow + PlayLast (`src/lib/play.ts`). `refreshPlaylists()` (on connect and every 10 min)
     writes `server.playlists` and the selection list of `command.playPlaylist`.
   - `media.repeat`/`media.shuffle` are writable media states (`SetRepeatMode`/`SetShuffle`), only for clients that
-    report the commands.
+    report the commands. The sent value is confirmed right away, the next session report corrects it if necessary.
   - `onMessage`: `sendTo(..., 'message', { text, header?, timeoutMs?, device? })` → `sendMessageToClients()`.
 - `src/lib/types.ts` — Emby payloads (sessions, devices, socket messages, items, users).
 - `src/lib/progress.ts`, `src/lib/play.ts` — pure helpers (position, play commands, playlists), unit tested in

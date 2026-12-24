@@ -110,6 +110,12 @@ const GENERAL_BUTTONS: Record<string, string> = {
 /** States below the media channel that can be written to change the playback mode. */
 const MODE_STATES = new Set(['media.repeat', 'media.shuffle']);
 
+/**
+ * Writable states below the device that also show the value of the client. A command written to them is always
+ * confirmed; if it could not be carried out, with the value the client really has (see confirmRejected()).
+ */
+const FEEDBACK_STATES = new Set(['command.seek', 'command.volume', ...MODE_STATES]);
+
 type MediaState = 'idle' | 'paused' | 'playing';
 
 /**
@@ -153,6 +159,15 @@ function button(name: string, role = 'button'): ioBroker.SettableStateObject {
  */
 function nameOf(name: ioBroker.StringOrTranslated): string {
     return typeof name === 'string' ? name : JSON.stringify(name);
+}
+
+/**
+ * State id below the device, e.g. `command.seek` for `<deviceKey>.command.seek`.
+ *
+ * @param id state id without namespace
+ */
+function belowDevice(id: string): string {
+    return id.substring(id.indexOf('.') + 1);
 }
 
 /**
@@ -201,6 +216,8 @@ class EmbyAdapter extends utils.Adapter {
     private playlistStatesJson = '';
     /** API key, resolved once at start (see migratePlainApiKey). */
     private apiKey = '';
+    /** State id → last confirmed value of the FEEDBACK_STATES, written back if a command is rejected. */
+    private readonly confirmed = new Map<string, ioBroker.StateValue>();
 
     private readonly laststates: Record<string, MediaState> = {};
     private readonly timeoutplays: Record<string, ioBroker.Timeout | undefined | null> = {};
@@ -240,6 +257,7 @@ class EmbyAdapter extends utils.Adapter {
             this.log.warn('There is no ApiKey. You can receive information but cannot control clients.');
         }
 
+        await this.loadConfirmedValues();
         this.subscribeStates('*');
         this.subscribeObjects('*');
         this.tryConnect();
@@ -500,9 +518,63 @@ class EmbyAdapter extends utils.Adapter {
         if (!id || !state || state.ack) {
             return;
         }
-        this.handleCommand(id.substring(this.namespace.length + 1), state).catch(e =>
-            this.log.warn(`Command ${id} failed: ${(e as Error).message}`),
-        );
+        const command = id.substring(this.namespace.length + 1);
+        this.handleCommand(command, state)
+            .catch(e => this.log.warn(`Command ${id} failed: ${(e as Error).message}`))
+            .then(() => this.confirmRejected(command, state))
+            .catch(e => this.log.debug(`Confirming ${id} failed: ${(e as Error).message}`));
+    }
+
+    /**
+     * Writes the actual value back if a command was not carried out (client not connected, invalid value, server
+     * error). Otherwise the state would keep showing the wanted value, unconfirmed.
+     *
+     * @param id state id without namespace
+     * @param state state written by the user
+     */
+    private async confirmRejected(id: string, state: ioBroker.State): Promise<void> {
+        if (!FEEDBACK_STATES.has(belowDevice(id))) {
+            return;
+        }
+        const current = await this.getStateAsync(id);
+        // confirmed by the command or a session report, or already replaced by a newer command
+        if (!current || current.ack || current.ts !== state.ts) {
+            return;
+        }
+        await this.setStateAsync(id, this.actualValue(id), true);
+    }
+
+    /**
+     * Value a client really has as far as known: the current position for command.seek, otherwise the last
+     * confirmed value.
+     *
+     * @param id state id without namespace, one of the FEEDBACK_STATES
+     * @returns value, null if unknown
+     */
+    private actualValue(id: string): ioBroker.StateValue {
+        if (belowDevice(id) === 'command.seek') {
+            const progress = this.progress.get(id.substring(0, id.indexOf('.')));
+            return progress ? progressValues(progress, Date.now()).seek : null;
+        }
+        return this.confirmed.get(id) ?? null;
+    }
+
+    /**
+     * Reads the last confirmed values on start. A command that was still unconfirmed when the adapter stopped is not
+     * sent again; its value says nothing about the client and is replaced by null (unknown) until the next report.
+     */
+    private async loadConfirmedValues(): Promise<void> {
+        for (const [fullId, state] of Object.entries(await this.getStatesAsync('*'))) {
+            const id = fullId.substring(this.namespace.length + 1);
+            if (!state || !FEEDBACK_STATES.has(belowDevice(id))) {
+                continue;
+            }
+            if (state.ack) {
+                this.confirmed.set(id, state.val);
+            } else {
+                await this.setValue(id, null);
+            }
+        }
     }
 
     /**
@@ -512,7 +584,7 @@ class EmbyAdapter extends utils.Adapter {
      * @param state new state
      */
     private async handleCommand(id: string, state: ioBroker.State): Promise<void> {
-        const mode = id.substring(id.indexOf('.') + 1);
+        const mode = belowDevice(id);
         if (MODE_STATES.has(mode)) {
             await this.setPlaybackMode(id, mode, state);
             return;
@@ -621,7 +693,7 @@ class EmbyAdapter extends utils.Adapter {
                     Command: 'Seek',
                     SeekPositionTicks: ticks,
                 });
-                await this.setStateAsync(id, Math.round(percent * 10) / 10, true);
+                await this.setValue(id, Math.round(percent * 10) / 10);
                 break;
             }
 
@@ -655,7 +727,7 @@ class EmbyAdapter extends utils.Adapter {
                     return;
                 }
                 await this.apiPost(`${base}/Command`, { Name: 'SetVolume', Arguments: { Volume: String(volume) } });
-                await this.setStateAsync(id, volume, true);
+                await this.setValue(id, volume);
                 break;
             }
 
@@ -690,11 +762,14 @@ class EmbyAdapter extends utils.Adapter {
                 return;
             }
             await this.apiPost(`${base}/Command`, { Name: 'SetRepeatMode', Arguments: { RepeatMode: repeat } });
+            await this.setValue(id, value);
         } else {
             const shuffle = state.val === true || state.val === 'true' || state.val === 1;
             await this.apiPost(`${base}/Command`, { Name: 'SetShuffle', Arguments: { Shuffle: String(shuffle) } });
+            await this.setValue(id, shuffle);
         }
-        // the client reports the new mode with its next progress report, the state follows from there
+        // Not every client reports its mode afterwards, so the sent value is confirmed here. If the client reports
+        // another mode with its next progress report, that one is written.
     }
 
     /**
@@ -1216,6 +1291,9 @@ class EmbyAdapter extends utils.Adapter {
      * @param val value
      */
     private async setValue(id: string, val: ioBroker.StateValue): Promise<void> {
+        if (FEEDBACK_STATES.has(belowDevice(id))) {
+            this.confirmed.set(id, val);
+        }
         await this.setStateChangedAsync(id, { val, ack: true });
     }
 
@@ -1604,6 +1682,7 @@ class EmbyAdapter extends utils.Adapter {
         delete this.timeoutstarted[sid];
         delete this.laststates[sid];
         this.durationOf.delete(sid);
+        FEEDBACK_STATES.forEach(id => this.confirmed.delete(`${sid}.${id}`));
         await this.delObjectAsync(sid, { recursive: true });
     }
 
