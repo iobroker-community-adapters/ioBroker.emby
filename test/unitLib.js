@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const { describe, it } = require('mocha');
 const play = require('../build/lib/play');
 const { progressValues, skipProgress, updateProgress } = require('../build/lib/progress');
+const { parseServer } = require('../build/lib/server');
 
 const T = 10_000_000;
 const session = (pos, paused = false, id = 'a') => ({
@@ -121,6 +122,38 @@ describe('play', () => {
     });
 });
 
+describe('server address', () => {
+    it('keeps an address entered as documented', () => {
+        assert.deepEqual(parseServer('192.168.0.100:8096', false), { address: '192.168.0.100:8096', secure: false });
+        assert.deepEqual(parseServer('emby.example.com', true), { address: 'emby.example.com', secure: true });
+    });
+
+    it('removes spaces and the protocol, the result is a valid URL', () => {
+        for (const ip of [
+            ' 192.168.0.100:8096',
+            '192.168.0.100:8096 ',
+            'http://192.168.0.100:8096',
+            'WS://192.168.0.100:8096',
+        ]) {
+            const { address, secure } = parseServer(ip, false);
+            assert.equal(address, '192.168.0.100:8096', ip);
+            assert.equal(secure, false, ip);
+            assert.equal(new URL(`ws://${address}?api_key=x`).host, '192.168.0.100:8096');
+        }
+    });
+
+    it('never turns an explicit https address into an unencrypted connection', () => {
+        assert.deepEqual(parseServer('https://emby.example.com', false), { address: 'emby.example.com', secure: true });
+        assert.equal(parseServer('http://emby.example.com', true).secure, true);
+    });
+
+    it('keeps the path of a reverse proxy and an empty address', () => {
+        assert.equal(parseServer('example.com/emby/', true).address, 'example.com/emby/');
+        assert.equal(parseServer('  ', false).address, '');
+        assert.equal(parseServer(undefined, false).address, '');
+    });
+});
+
 describe('names', () => {
     it('has a translation in all languages for every object name', () => {
         const fs = require('node:fs');
@@ -140,5 +173,86 @@ describe('names', () => {
         for (const o of io.instanceObjects) {
             assert.equal(Object.keys(o.common.name).length, 11, o._id);
         }
+    });
+});
+
+/** Creates the adapter with a small fake instead of adapter-core, which needs an installed js-controller */
+function createAdapter(objects) {
+    class FakeAdapter {
+        constructor() {
+            this.namespace = 'emby.0';
+            this.objects = objects;
+            this.writes = [];
+            this.log = { info() {} };
+        }
+        on() {}
+        async getAdapterObjectsAsync() {
+            return this.objects;
+        }
+        async setObjectNotExistsAsync(id, obj) {
+            this.objects[`${this.namespace}.${id}`] ??= obj;
+        }
+        async extendObjectAsync(id, obj) {
+            await this.extendForeignObjectAsync(`${this.namespace}.${id}`, obj);
+        }
+        async extendForeignObjectAsync(id, obj) {
+            this.writes.push(id);
+            const old = this.objects[id];
+            this.objects[id] = { ...old, ...obj, common: { ...old?.common, ...obj.common } };
+        }
+    }
+    const core = require.resolve('@iobroker/adapter-core');
+    const main = require.resolve('../build/main.js');
+    const original = require.cache[core];
+    require.cache[core] = { id: core, filename: core, loaded: true, exports: { Adapter: FakeAdapter } };
+    delete require.cache[main];
+    try {
+        return require(main)({});
+    } finally {
+        delete require.cache[main];
+        if (original) {
+            require.cache[core] = original;
+        } else {
+            delete require.cache[core];
+        }
+    }
+}
+
+describe('roles', () => {
+    const ROLES = { 'info.userName': 'text', 'media.seriesName': 'text', 'media.episode': 'value' };
+
+    it('corrects the stored roles of all clients and keeps name, type and custom settings', async () => {
+        const custom = { 'history.0': { enabled: true } };
+        const state = (type, role) => ({ type: 'state', common: { name: 'My name', type, role, custom }, native: {} });
+        const adapter = createAdapter({
+            'emby.0.dev1.info.userName': state('string', 'info.name'),
+            'emby.0.dev1.info.deviceName': state('string', 'info.name'),
+            'emby.0.dev1.media.title': state('string', 'media.title'),
+            'emby.0.dev1.media.seriesName': state('string', 'media.title'),
+            'emby.0.dev1.media.episode': state('number', 'media.episode'),
+        });
+        await adapter.updateStoredRoles();
+        assert.deepEqual(adapter.objects, {
+            'emby.0.dev1.info.userName': state('string', 'text'),
+            'emby.0.dev1.info.deviceName': state('string', 'info.name'),
+            'emby.0.dev1.media.title': state('string', 'media.title'),
+            'emby.0.dev1.media.seriesName': state('string', 'text'),
+            'emby.0.dev1.media.episode': state('number', 'value'),
+        });
+        // the next start writes nothing
+        adapter.writes = [];
+        await adapter.updateStoredRoles();
+        assert.deepEqual(adapter.writes, []);
+    });
+
+    it('creates a new client with the same roles', async () => {
+        const adapter = createAdapter({});
+        await adapter.createDeviceObjects('dev1', { Id: 's', DeviceId: 'dev1', DeviceName: 'TV' });
+        for (const [id, role] of Object.entries(ROLES)) {
+            assert.equal(adapter.objects[`emby.0.dev1.${id}`].common.role, role, id);
+        }
+        adapter.writes = [];
+        await adapter.updateStoredRoles();
+        assert.deepEqual(adapter.writes, []);
     });
 });

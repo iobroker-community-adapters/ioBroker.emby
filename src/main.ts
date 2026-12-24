@@ -25,6 +25,7 @@ import {
     updateProgress,
     type Progress,
 } from './lib/progress';
+import { parseServer } from './lib/server';
 import type {
     EmbyDevicesResponse,
     EmbyItem,
@@ -57,12 +58,13 @@ const PLAIN_DEVICE_ID = /^[A-Za-z0-9_-]{1,40}$/;
 /** Ids of the adapter's own channels; a device must never get one of them. */
 const RESERVED_IDS = new Set(['info', 'server']);
 /**
- * Roles corrected in 3.1.0 to the official ioBroker state roles, by state id below the device. Objects of clients
+ * Roles corrected since 3.1.0 to the official ioBroker state roles, by state id below the device. Objects of clients
  * that are not connected at start are updated by updateStoredRoles(), the others by createDeviceObjects().
  */
 const ROLE_UPDATES: Record<string, string> = {
     'command.play': 'button.play',
     'command.pause': 'button.pause',
+    'info.userName': 'text',
     'media.genres': 'media.genre',
     'media.year': 'media.date',
     'media.type': 'text',
@@ -74,6 +76,8 @@ const ROLE_UPDATES: Record<string, string> = {
     'media.backdropimage': 'text',
     'media.rating': 'value',
     'media.ratio': 'value',
+    'media.seriesName': 'text',
+    'media.episode': 'value',
     'posters.main': 'media.cover',
     'posters.season': 'text.url',
     'posters.episode': 'text.url',
@@ -109,6 +113,12 @@ const GENERAL_BUTTONS: Record<string, string> = {
 
 /** States below the media channel that can be written to change the playback mode. */
 const MODE_STATES = new Set(['media.repeat', 'media.shuffle']);
+
+/**
+ * Writable states below the device that also show the value of the client. A command written to them is always
+ * confirmed; if it could not be carried out, with the value the client really has (see confirmRejected()).
+ */
+const FEEDBACK_STATES = new Set(['command.seek', 'command.volume', ...MODE_STATES]);
 
 type MediaState = 'idle' | 'paused' | 'playing';
 
@@ -153,6 +163,15 @@ function button(name: string, role = 'button'): ioBroker.SettableStateObject {
  */
 function nameOf(name: ioBroker.StringOrTranslated): string {
     return typeof name === 'string' ? name : JSON.stringify(name);
+}
+
+/**
+ * State id below the device, e.g. `command.seek` for `<deviceKey>.command.seek`.
+ *
+ * @param id state id without namespace
+ */
+function belowDevice(id: string): string {
+    return id.substring(id.indexOf('.') + 1);
 }
 
 /**
@@ -201,6 +220,12 @@ class EmbyAdapter extends utils.Adapter {
     private playlistStatesJson = '';
     /** API key, resolved once at start (see migratePlainApiKey). */
     private apiKey = '';
+    /** Server address from the settings without protocol, e.g. 192.168.0.100:8096 */
+    private serverAddress = '';
+    /** Use https/wss */
+    private useSSL = false;
+    /** State id → last confirmed value of the FEEDBACK_STATES, written back if a command is rejected. */
+    private readonly confirmed = new Map<string, ioBroker.StateValue>();
 
     private readonly laststates: Record<string, MediaState> = {};
     private readonly timeoutplays: Record<string, ioBroker.Timeout | undefined | null> = {};
@@ -232,7 +257,10 @@ class EmbyAdapter extends utils.Adapter {
             // connection started now would be cut off, and its timers would be created while stopping.
             return;
         }
-        if (!this.config.ip || this.config.ip === '0.0.0.0:8096') {
+        const { address, secure } = parseServer(this.config.ip, this.config.isSSL);
+        this.serverAddress = address;
+        this.useSSL = secure;
+        if (!address || address === '0.0.0.0:8096') {
             this.log.error('No server address configured (IP:Port).');
             return;
         }
@@ -240,6 +268,7 @@ class EmbyAdapter extends utils.Adapter {
             this.log.warn('There is no ApiKey. You can receive information but cannot control clients.');
         }
 
+        await this.loadConfirmedValues();
         this.subscribeStates('*');
         this.subscribeObjects('*');
         this.tryConnect();
@@ -297,7 +326,7 @@ class EmbyAdapter extends utils.Adapter {
 
     /** Base URL of the server for REST calls (honours the SSL option), e.g. http://192.168.0.100:8096 */
     private baseUrl(): string {
-        return `${this.config.isSSL ? 'https' : 'http'}://${this.config.ip}`;
+        return `${this.useSSL ? 'https' : 'http'}://${this.serverAddress.replace(/\/+$/, '')}`;
     }
 
     /**
@@ -488,6 +517,11 @@ class EmbyAdapter extends utils.Adapter {
         // a deleted device that is no longer active must not be recreated by markDeviceOffline
         this.activeDevices.delete(sid);
         delete this.laststates[sid];
+        // neither the position timer nor the playlist selection may write to deleted objects; both are set
+        // up again with the next session report
+        this.seekable.delete(sid);
+        this.progress.delete(sid);
+        this.updateProgressTimer();
     }
 
     /**
@@ -500,9 +534,63 @@ class EmbyAdapter extends utils.Adapter {
         if (!id || !state || state.ack) {
             return;
         }
-        this.handleCommand(id.substring(this.namespace.length + 1), state).catch(e =>
-            this.log.warn(`Command ${id} failed: ${(e as Error).message}`),
-        );
+        const command = id.substring(this.namespace.length + 1);
+        this.handleCommand(command, state)
+            .catch(e => this.log.warn(`Command ${id} failed: ${(e as Error).message}`))
+            .then(() => this.confirmRejected(command, state))
+            .catch(e => this.log.debug(`Confirming ${id} failed: ${(e as Error).message}`));
+    }
+
+    /**
+     * Writes the actual value back if a command was not carried out (client not connected, invalid value, server
+     * error). Otherwise the state would keep showing the wanted value, unconfirmed.
+     *
+     * @param id state id without namespace
+     * @param state state written by the user
+     */
+    private async confirmRejected(id: string, state: ioBroker.State): Promise<void> {
+        if (!FEEDBACK_STATES.has(belowDevice(id))) {
+            return;
+        }
+        const current = await this.getStateAsync(id);
+        // confirmed by the command or a session report, or already replaced by a newer command
+        if (!current || current.ack || current.ts !== state.ts) {
+            return;
+        }
+        await this.setStateAsync(id, this.actualValue(id), true);
+    }
+
+    /**
+     * Value a client really has as far as known: the current position for command.seek, otherwise the last
+     * confirmed value.
+     *
+     * @param id state id without namespace, one of the FEEDBACK_STATES
+     * @returns value, null if unknown
+     */
+    private actualValue(id: string): ioBroker.StateValue {
+        if (belowDevice(id) === 'command.seek') {
+            const progress = this.progress.get(id.substring(0, id.indexOf('.')));
+            return progress ? progressValues(progress, Date.now()).seek : null;
+        }
+        return this.confirmed.get(id) ?? null;
+    }
+
+    /**
+     * Reads the last confirmed values on start. A command that was still unconfirmed when the adapter stopped is not
+     * sent again; its value says nothing about the client and is replaced by null (unknown) until the next report.
+     */
+    private async loadConfirmedValues(): Promise<void> {
+        for (const [fullId, state] of Object.entries(await this.getStatesAsync('*'))) {
+            const id = fullId.substring(this.namespace.length + 1);
+            if (!state || !FEEDBACK_STATES.has(belowDevice(id))) {
+                continue;
+            }
+            if (state.ack) {
+                this.confirmed.set(id, state.val);
+            } else {
+                await this.setValue(id, null);
+            }
+        }
     }
 
     /**
@@ -512,7 +600,7 @@ class EmbyAdapter extends utils.Adapter {
      * @param state new state
      */
     private async handleCommand(id: string, state: ioBroker.State): Promise<void> {
-        const mode = id.substring(id.indexOf('.') + 1);
+        const mode = belowDevice(id);
         if (MODE_STATES.has(mode)) {
             await this.setPlaybackMode(id, mode, state);
             return;
@@ -621,7 +709,7 @@ class EmbyAdapter extends utils.Adapter {
                     Command: 'Seek',
                     SeekPositionTicks: ticks,
                 });
-                await this.setStateAsync(id, Math.round(percent * 10) / 10, true);
+                await this.setValue(id, Math.round(percent * 10) / 10);
                 break;
             }
 
@@ -655,7 +743,7 @@ class EmbyAdapter extends utils.Adapter {
                     return;
                 }
                 await this.apiPost(`${base}/Command`, { Name: 'SetVolume', Arguments: { Volume: String(volume) } });
-                await this.setStateAsync(id, volume, true);
+                await this.setValue(id, volume);
                 break;
             }
 
@@ -690,11 +778,14 @@ class EmbyAdapter extends utils.Adapter {
                 return;
             }
             await this.apiPost(`${base}/Command`, { Name: 'SetRepeatMode', Arguments: { RepeatMode: repeat } });
+            await this.setValue(id, value);
         } else {
             const shuffle = state.val === true || state.val === 'true' || state.val === 1;
             await this.apiPost(`${base}/Command`, { Name: 'SetShuffle', Arguments: { Shuffle: String(shuffle) } });
+            await this.setValue(id, shuffle);
         }
-        // the client reports the new mode with its next progress report, the state follows from there
+        // Not every client reports its mode afterwards, so the sent value is confirmed here. If the client reports
+        // another mode with its next progress report, that one is written.
     }
 
     /**
@@ -811,6 +902,10 @@ class EmbyAdapter extends utils.Adapter {
         }
         const id = `${key}.command.playPlaylist`;
         try {
+            if (!(await this.getObjectAsync(id))) {
+                // deleted in the meantime; extendObject would create an object without type
+                return;
+            }
             // extendObject merges common.states: clear first, otherwise deleted playlists would stay
             await this.extendObjectAsync(id, { common: { states: null as unknown as Record<string, string> } });
             await this.extendObjectAsync(id, {
@@ -913,15 +1008,20 @@ class EmbyAdapter extends utils.Adapter {
         if (this.stopping) {
             return;
         }
-        const prefix = this.config.isSSL ? 'wss://' : 'ws://';
-        const url = `${prefix}${this.config.ip}?api_key=${encodeURIComponent(this.apiKey)}&deviceId=${encodeURIComponent(this.ownDeviceId())}`;
-        this.log.debug(`try to connect to: ${this.config.ip}`);
+        const prefix = this.useSSL ? 'wss://' : 'ws://';
+        const url = `${prefix}${this.serverAddress}?api_key=${encodeURIComponent(this.apiKey)}&deviceId=${encodeURIComponent(this.ownDeviceId())}`;
+        this.log.debug(`try to connect to: ${this.serverAddress}`);
 
         let connection: WebSocket;
         try {
             connection = new WebSocket(url);
         } catch (e) {
-            this.log.warn(`Connection could not be established: ${(e as Error).message}`);
+            // thrown for an address that is no valid URL; every further attempt fails the same way, so only the
+            // first one is a warning
+            this.reconnectAttempts++;
+            this.log[this.reconnectAttempts === 1 ? 'warn' : 'debug'](
+                `Connection could not be established: ${(e as Error).message}. Check the server address "${this.serverAddress}" in the instance settings.`,
+            );
             this.scheduleReconnect();
             return;
         }
@@ -952,7 +1052,7 @@ class EmbyAdapter extends utils.Adapter {
 
     /** Connection established: subscribe to session updates and start keepalive. */
     private onSocketOpen(): void {
-        this.log.info(`connected with emby (${this.config.ip})`);
+        this.log.info(`connected with emby (${this.serverAddress})`);
         this.reconnectAttempts = 0;
         void this.setState('info.connection', true, true);
         // Emby 4.10 pushes "Sessions" only when something changes (the interval in the
@@ -1216,6 +1316,9 @@ class EmbyAdapter extends utils.Adapter {
      * @param val value
      */
     private async setValue(id: string, val: ioBroker.StateValue): Promise<void> {
+        if (FEEDBACK_STATES.has(belowDevice(id))) {
+            this.confirmed.set(id, val);
+        }
         await this.setStateChangedAsync(id, { val, ack: true });
     }
 
@@ -1604,6 +1707,11 @@ class EmbyAdapter extends utils.Adapter {
         delete this.timeoutstarted[sid];
         delete this.laststates[sid];
         this.durationOf.delete(sid);
+        this.userOf.delete(sid);
+        this.seekable.delete(sid);
+        this.progress.delete(sid);
+        this.updateProgressTimer();
+        FEEDBACK_STATES.forEach(id => this.confirmed.delete(`${sid}.${id}`));
         await this.delObjectAsync(sid, { recursive: true });
     }
 
@@ -1711,7 +1819,7 @@ class EmbyAdapter extends utils.Adapter {
             'info.deviceId': roState('Emby device id', 'string', 'text'),
             'info.sessionId': roState('Current Emby session id', 'string', 'text'),
             'info.deviceName': roState('Device name', 'string', 'info.name'),
-            'info.userName': roState('User', 'string', 'info.name'),
+            'info.userName': roState('User', 'string', 'text'),
             'info.supportedCommands': roState('Supported commands', 'string', 'json'),
             'info.lastActivity': roState('Last activity', 'number', 'date'),
             'media.state': {
@@ -1728,7 +1836,7 @@ class EmbyAdapter extends utils.Adapter {
             },
             'media.isMuted': roState('Muted', 'boolean', 'media.mute'),
             'media.title': roState('Title', 'string', 'media.title'),
-            'media.seriesName': roState('Series', 'string', 'media.title'),
+            'media.seriesName': roState('Series', 'string', 'text'),
             'media.seasonName': roState('Season', 'string', 'media.season'),
             'media.type': roState('Type', 'string', 'text'),
             'media.description': roState('Description', 'string', 'text'),
@@ -1744,7 +1852,7 @@ class EmbyAdapter extends utils.Adapter {
             'media.itemId': roState('Emby id of the item', 'string', 'text'),
             'media.album': roState('Album', 'string', 'media.album'),
             'media.artist': roState('Artist', 'string', 'media.artist'),
-            'media.episode': roState('Episode number', 'number', 'media.episode'),
+            'media.episode': roState('Episode number', 'number', 'value'),
             'media.elapsed': {
                 type: 'state',
                 common: {

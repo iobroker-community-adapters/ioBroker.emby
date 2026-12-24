@@ -32,7 +32,10 @@ There is no `tasks.ts`: the admin is pure JsonConfig, so nothing is left to do b
   - WebSocket (native `WebSocket`, Node >= 22): `ws(s)://<ip>?api_key=…&deviceId=ioBroker-<namespace>`.
     On open: `SessionsStart`, KeepAlive every 30 s (or half of `ForceKeepAlive`), `refreshSessions()`.
     On close: reconnect after 5 s, doubled per failed attempt up to 60 s (`reconnectDelay()`); only the first
-    failure of an outage is logged as warning. Only `Sessions` messages are processed as session lists.
+    failure of an outage is logged as warning (also for an address that is no valid URL). Only `Sessions` messages
+    are processed as session lists.
+  - Server address: `config.ip` is read once in `onReady` by `parseServer()` (`src/lib/server.ts`: spaces and protocol
+    removed, an explicit `https://` switches SSL on). Use `serverAddress`/`useSSL`/`baseUrl()`, not `this.config.ip`.
   - REST (native `fetch`): API key as `X-Emby-Token` header, never in the URL. `GET /Sessions`, `GET /Devices`,
     `POST /Sessions/<id>/…` for commands.
   - `handleSessions()` runs serialised through `sessionQueue`. Sessions are grouped by device key (several sessions
@@ -50,6 +53,12 @@ There is no `tasks.ts`: the admin is pure JsonConfig, so nothing is left to do b
     `migrateDevice()` copies objects incl. `common.custom`, the current values and enum memberships, then deletes
     the old objects.
   - `onStateChange`: writes to `<sid>.command.*` are sent to the server; writes to info/media/posters are acked.
+    States that are writable and readable (`FEEDBACK_STATES`: `command.seek`, `command.volume`, `media.repeat`,
+    `media.shuffle`) are always confirmed: `confirmRejected()` writes the actual value back if a command was not
+    carried out (`confirmed`, filled by `setValue()` and on start by `loadConfirmedValues()`; seek from `progress`).
+    Commands left unconfirmed by the last run are not sent again, their value becomes `null` (unknown).
+  - `onObjectChange`/`deleteDeviceObjects()`: a deleted client is removed from `progress` and `seekable`, otherwise the
+    position timer and the playlist selection would write to objects that no longer exist.
   - `server.*` (instanceObjects): `refreshServerInfo()` reads `GET /System/Info` on connect and every 10 min;
     `server.refreshLibrary` → `POST /Library/Refresh`.
   - `command.seek` is in % (role `media.seek`); `durationOf` keeps the duration of the current item per device.
@@ -61,11 +70,11 @@ There is no `tasks.ts`: the admin is pure JsonConfig, so nothing is left to do b
     lists are split into PlayNow + PlayLast (`src/lib/play.ts`). `refreshPlaylists()` (on connect and every 10 min)
     writes `server.playlists` and the selection list of `command.playPlaylist`.
   - `media.repeat`/`media.shuffle` are writable media states (`SetRepeatMode`/`SetShuffle`), only for clients that
-    report the commands.
+    report the commands. The sent value is confirmed right away, the next session report corrects it if necessary.
   - `onMessage`: `sendTo(..., 'message', { text, header?, timeoutMs?, device? })` → `sendMessageToClients()`.
 - `src/lib/types.ts` — Emby payloads (sessions, devices, socket messages, items, users).
-- `src/lib/progress.ts`, `src/lib/play.ts` — pure helpers (position, play commands, playlists), unit tested in
-  `test/unitLib.js` against the build output.
+- `src/lib/progress.ts`, `src/lib/play.ts`, `src/lib/server.ts` — pure helpers (position, play commands, playlists,
+  server address), unit tested in `test/unitLib.js` against the build output.
 - `src/lib/names.ts` — translations of all object names.
 - `src/lib/adapter-config.d.ts` — typed `this.config`; must match `native` in `io-package.json` and
   `admin/jsonConfig.json`.

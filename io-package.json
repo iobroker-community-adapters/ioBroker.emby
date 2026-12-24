@@ -5,16 +5,16 @@
     "news": {
       "3.3.0": {
         "en": "New state info.unreachable per device (opposite of info.online, role indicator.maintenance.unreach), so visualisations and voice assistants detect offline devices",
-        "de": "Neuer Status info.unreachable pro Gerät (statt info.online, role indicator.maintenance.unreach), sodass Visualisierungen und Sprachassistenten Offline-Geräte erkennen",
-        "ru": "Новое состояние info.unreach для каждого устройства (в отличие от info.online, role indicator.maintenance.unreach), поэтому визуализации и голосовые помощники обнаруживают устройства, находящиеся в автономном режиме",
+        "de": "Neuer Datenpunkt info.unreachable pro Gerät (Gegenteil von info.online, Rolle indicator.maintenance.unreach), sodass Visualisierungen und Sprachassistenten Offline-Geräte erkennen",
+        "ru": "Новое состояние info.unreachable для каждого устройства (противоположно info.online, роль indicator.maintenance.unreach), чтобы визуализации и голосовые помощники распознавали устройства, которые не в сети",
         "pt": "Novo estado info.unreachable por dispositivo (oposto de info.online, role indicator.maintenance.unreach), para que assistentes de voz e visualizações detectem dispositivos offline",
-        "nl": "Informatie over de nieuwe status. Onbereikbaar per apparaat (in tegenstelling tot info.online, rolindicator.maintenance.unreach), zodat visualisaties en stemassistenten offline apparaten detecteren",
-        "fr": "Nouvel état info.unreachable par appareil (à l'opposé de info.online, role indicator.maintenance.unreach), afin que les visualisations et les assistants vocaux détectent les appareils hors ligne",
-        "it": "Nuovo stato.unreachable per dispositivo (opposto a info.online, role indicator.maintenance.unreach), in modo che le visualizzazioni e i vocali rilevano i dispositivi offline",
-        "es": "Nuevo estado: info.Unalcanzable por dispositivo (frente a info.online, indicador de rol.maintenance.unreach), por lo que las visualizaciones y los asistentes de voz detectan los dispositivos",
-        "pl": "Nowy stan info.unreachable na urządzenie (w przeciwieństwie do info.online, wskaźnik roli. Maintenance.unreach), dzięki czemu wizualizacje i asystenci głosowi wykrywają urządzenia offline",
-        "uk": "Новий стан інформації.недосяжний для кожного пристрою (протилежність info.online, індикатор ролі.maintenance. unreach), тому візуалізації та голосові помічники виявляють пристрої в автономному режимі",
-        "zh-cn": "每台设备都有新的状态信息（与 info.online、角色指示器.maintenance.unreach 相反），因此可视化和语音助手可以检测离线设备"
+        "nl": "Nieuw datapunt info.unreachable per apparaat (tegenovergestelde van info.online, rol indicator.maintenance.unreach), zodat visualisaties en spraakassistenten offline apparaten herkennen",
+        "fr": "Nouvel état info.unreachable par appareil (inverse de info.online, rôle indicator.maintenance.unreach), afin que les visualisations et les assistants vocaux détectent les appareils hors ligne",
+        "it": "Nuovo stato info.unreachable per dispositivo (opposto di info.online, ruolo indicator.maintenance.unreach), in modo che le visualizzazioni e gli assistenti vocali rilevino i dispositivi offline",
+        "es": "Nuevo estado info.unreachable por dispositivo (opuesto a info.online, rol indicator.maintenance.unreach), para que las visualizaciones y los asistentes de voz detecten los dispositivos sin conexión",
+        "pl": "Nowy stan info.unreachable dla każdego urządzenia (przeciwieństwo info.online, rola indicator.maintenance.unreach), dzięki czemu wizualizacje i asystenci głosowi wykrywają urządzenia offline",
+        "uk": "Новий стан info.unreachable для кожного пристрою (протилежність info.online, роль indicator.maintenance.unreach), щоб візуалізації та голосові помічники розпізнавали пристрої, які не в мережі",
+        "zh-cn": "每台设备新增状态 info.unreachable（与 info.online 相反，角色 indicator.maintenance.unreach），使可视化界面和语音助手能够识别离线设备"
       },
       "3.2.0": {
         "en": "Start something on a device by name or id: commands playTitle, playPlaylist (with selection list), playAlbum, playArtist and playShuffled; new state server.playlists\nPlayback position (media.elapsed, command.seek) counts on every second while playing\nNew states media.repeat and media.shuffle (writable), media.artist, media.album, media.episode, media.itemId, server.activeDevices and server.playingDevices; new buttons volumeUp, volumeDown, forward (30 s) and rewind (10 s), sent as a jump because the Emby apps ignore the fast-forward command\nObject names in all 11 languages, corrected description texts (nl, pl, uk)\nAfter a lost connection the adapter reconnects after 5 s (doubled up to 60 s) and logs only the first failure as warning\nGerman manual in docs/de/README.md",
@@ -140,6 +140,10 @@
     "enabled": false,
     "extIcon": "https://raw.githubusercontent.com/iobroker-community-adapters/ioBroker.emby/master/admin/emby.png",
     "readme": "https://github.com/iobroker-community-adapters/ioBroker.emby/blob/master/README.md",
+    "docs": {
+      "en": "README.md",
+      "de": "docs/de/README.md"
+    },
     "loglevel": "info",
     "tier": 2,
     "mode": "daemon",
