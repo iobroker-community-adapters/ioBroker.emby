@@ -241,6 +241,9 @@ This adapter would not have been possible without the great work of @thewhobox <
 
 ## Changelog
 
+### **WORK IN PROGRESS**
+- (copilot) Adapter requires node.js >= 22.22.2 now
+
 <!--
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
